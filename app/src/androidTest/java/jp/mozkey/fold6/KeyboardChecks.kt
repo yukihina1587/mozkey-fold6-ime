@@ -18,7 +18,9 @@ object KeyboardChecks {
         check(direction(1f, 19f, 18f) == Direction.DOWN)
         check(KeyboardLayout.modified("つ") == "っ" && KeyboardLayout.modified("ぱ") == "は")
         for (layout in Panel.entries) {
-            val rows = KeyboardLayout.rows(layout, false, globe = true, enter = "完了")
+            val rows = if (KeyboardLayout.twelveKeys(layout)) KeyboardLayout.characters(layout, false)
+                else KeyboardLayout.wideRows(layout, false, "完了")
+            check(rows.size == 4)
             val left = KeyboardLayout.splitRows(rows, false)
             val right = KeyboardLayout.splitRows(rows, true)
             check(rows.indices.all { i -> left[i] + right[i] == rows[i] })
@@ -68,6 +70,22 @@ object KeyboardChecks {
             lay(board, context.px(dp), context.px(300))
         }
         width(640)
+        fun labels(value: String) = descendants(board).filterIsInstance<TextView>().filter { it.text == value }.toList()
+        fun bounds(view: View): android.graphics.Rect {
+            val r = android.graphics.Rect(0, 0, view.width, view.height)
+            board.offsetDescendantRectToMyCoords(view, r)
+            return r
+        }
+        val back = bounds(labels("⌫").single())
+        val enter = bounds(labels("改行").single())
+        val blank = bounds(labels("空白").single())
+        check(back.left == enter.left && enter.left == blank.left && blank.bottom <= enter.top)
+        check(enter.height() >= back.height() * 1.9)
+        label(board, "右").performClick()
+        label(board, "記号").performClick()
+        check(labels("j").isNotEmpty() && labels("#+=").isNotEmpty())
+        label(board, "記号").performLongClick()
+        check(labels("#+=").isEmpty() && labels("5").size == 1)
         val j = label(board, "j")
         touch(j, MotionEvent.ACTION_DOWN, 100f, 15f)
         touch(j, MotionEvent.ACTION_UP, 100f - context.px(24), 16f)
@@ -86,7 +104,53 @@ object KeyboardChecks {
         check(descendants(board).filterIsInstance<TextView>().none { it.text == "履歴" })
         width(360)
         check(descendants(board).filterIsInstance<TextView>().none { it.text == "5" })
-        check(label(board, "あ").visibility == View.VISIBLE)
+        val a = label(board, "あ")
+        check(a is FlickKeyView && a.visibility == View.VISIBLE)
+        val lower = bounds(label(board, "わ"))
+        check(lower.left == bounds(label(board, "か")).left && lower.top > bounds(label(board, "ら")).top)
+        val preview = descendants(board).filterIsInstance<FlickGuide>().single()
+        fun visibleHints() = descendants(preview).filterIsInstance<TextView>().filter { it.visibility == View.VISIBLE }
+            .map { it.text.toString() }.toList()
+        touch(a, MotionEvent.ACTION_DOWN, 100f, 100f)
+        check(preview.visibility == View.VISIBLE && visibleHints() == listOf("←  い", "↑  う", "→  え", "↓  お"))
+        touch(a, MotionEvent.ACTION_MOVE, 100f, 100f - context.px(26))
+        check(visibleHints() == listOf("↑  う") && a.selectedDirection == Direction.UP)
+        touch(a, MotionEvent.ACTION_UP, 100f, 100f - context.px(26))
+        check(events.last() == "KANA_FLICK/う" && preview.visibility == View.GONE)
+
+        val drag = context.px(28).toFloat()
+        for ((dir, delta, expected) in listOf(
+            Triple(Direction.LEFT, -drag to 0f, "い"),
+            Triple(Direction.RIGHT, drag to 0f, "え"),
+            Triple(Direction.DOWN, 0f to drag, "お"),
+        )) {
+            touch(a, MotionEvent.ACTION_DOWN, 100f, 100f)
+            touch(a, MotionEvent.ACTION_MOVE, 100f + delta.first, 100f + delta.second)
+            check(a.selectedDirection == dir && visibleHints().single().endsWith(expected))
+            touch(a, MotionEvent.ACTION_UP, 100f + delta.first, 100f + delta.second)
+            check(events.last() == "KANA_FLICK/" + expected && preview.visibility == View.GONE)
+        }
+
+        options.shortcuts = listOf("左の定型文", "", "_", "ありがとう")
+        board.begin(null, "次へ", false)
+        val custom = label(board, "空白")
+        touch(custom, MotionEvent.ACTION_DOWN, 100f, 15f)
+        check(visibleHints() == listOf("←  左の定型文", "↑  —", "→  _", "↓  ありがとう"))
+        val eventCount = events.size
+        touch(custom, MotionEvent.ACTION_CANCEL, 100f, 15f)
+        check(preview.visibility == View.GONE && events.size == eventCount)
+
+        options.preview = false
+        val silent = label(board, "か")
+        touch(silent, MotionEvent.ACTION_DOWN, 20f, 20f)
+        check(silent is FlickKeyView && preview.visibility == View.GONE)
+        touch(silent, MotionEvent.ACTION_CANCEL, 20f, 20f)
+        options.independent = false
+        width(640)
+        check(labels("空白").size == 1 && labels("ら").size == 1 && labels("左").isEmpty())
+        options.cover = Panel.KANA_QWERTY
+        width(360)
+        check(labels("q").size == 1 && labels("空白").size == 1 && labels("改行").size == 1)
     }
 
     private fun candidateGestures(context: Context) {

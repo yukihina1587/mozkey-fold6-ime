@@ -12,7 +12,7 @@ internal fun direction(x: Float, y: Float, threshold: Float): Direction = when {
 }
 
 internal enum class Command {
-    LETTER, SPACE, BACK, ENTER, JAPANESE, ENGLISH, SYMBOLS, SHIFT, MODIFY,
+    LETTER, SPACE, BACK, ENTER, JAPANESE, ENGLISH, SYMBOLS, NUMBER, SHIFT, MODIFY,
     CURSOR_LEFT, CURSOR_RIGHT, GLOBE, PICK_IME, RESTORE, SETTINGS
 }
 
@@ -38,36 +38,48 @@ internal object KeyboardLayout {
         listOf("@-_/@", "abc", "def"), listOf("ghi", "jkl", "mno"), listOf("pqrs", "tuv", "wxyz"),
     )
 
-    fun rows(panel: Panel, shifted: Boolean, globe: Boolean, enter: String): List<List<Key>> {
-        val back = action("⌫", Command.BACK)
-        val shift = action("⇧", Command.SHIFT)
-        val modify = action("゛゜小", Command.MODIFY)
-        val rows = when (panel) {
-            Panel.KANA_FLICK -> kanaGroups.map { row -> row.map(::group) } +
-                listOf(listOf(modify, Key("わ", Command.LETTER, listOf("わ", "を", "ん", "ー", "〜")), group("、。？！…")))
-            Panel.ROMAJI_FLICK, Panel.LATIN_FLICK -> latinGroups.map { row ->
-                row.map { group(if (shifted) it.uppercase() else it) }
-            } + listOf(listOf(shift, group("'!?.,").copy(label = "。!?"), back))
-            Panel.ALPHABET, Panel.KANA_QWERTY -> listOf("qwertyuiop", "asdfghjkl", "zxcvbnm").mapIndexed { index, row ->
-                val chars = letters(if (shifted) row.uppercase() else row)
-                if (index == 2) listOf(shift) + chars + back else chars
+    val back = action("⌫", Command.BACK)
+    val space = action("空白", Command.SPACE)
+    val symbols = action("記号", Command.SYMBOLS)
+    val number = action("123", Command.NUMBER)
+    val cursorLeft = action("←", Command.CURSOR_LEFT)
+    val cursorRight = action("→", Command.CURSOR_RIGHT)
+    val globe = action("🌐", Command.GLOBE)
+    private val shift = action("⇧", Command.SHIFT)
+
+    fun enter(label: String) = action(label, Command.ENTER)
+    fun language(panel: Panel) = action("あA", if (japanese(panel)) Command.ENGLISH else Command.JAPANESE)
+    fun twelveKeys(panel: Panel) = panel in listOf(Panel.KANA_FLICK, Panel.ROMAJI_FLICK, Panel.LATIN_FLICK, Panel.NUMPAD)
+
+    /** Four rows for a character panel. The surrounding controls are shared on the inner display. */
+    fun characters(panel: Panel, shifted: Boolean): List<List<Key>> = when (panel) {
+        Panel.KANA_FLICK -> kanaGroups.map { it.map(::group) } + listOf(listOf(
+            action("小゛゜", Command.MODIFY), group("わをんー〜"), group("、。？！…")))
+        Panel.ROMAJI_FLICK, Panel.LATIN_FLICK -> latinGroups.map { row ->
+            row.map { symbols ->
+                val text = if (shifted) symbols.uppercase() else symbols
+                group(text)
             }
-            Panel.NUMPAD -> listOf("123", "456", "789", "-0.").map(::letters)
-            Panel.SYMBOL_1 -> listOf("1234567890", "@#¥%&*-+=/", "!?()[]_.,").map(::letters) + listOf(listOf(shift, back))
-            Panel.SYMBOL_2 -> listOf("~`^|\\:;<>", "「」『』【】{}", "☆★♪〒…・〜").map(::letters) + listOf(listOf(shift, back))
-        }.toMutableList()
-        if (panel == Panel.KANA_FLICK || panel == Panel.NUMPAD) {
-            val side = listOf(back, action("◀", Command.CURSOR_LEFT), action("▶", Command.CURSOR_RIGHT),
-                action("↵", Command.ENTER))
-            for (i in rows.indices) rows[i] = rows[i] + side[i]
-        }
-        val tools = mutableListOf(action("あ", Command.JAPANESE), action("ABC", Command.ENGLISH),
-            action("記号", Command.SYMBOLS))
-        if (globe) tools += action("🌐", Command.GLOBE)
-        tools += action("空白", Command.SPACE, 1.7f)
-        tools += action(enter, Command.ENTER, 1.25f)
-        rows += tools
-        return rows
+        } + listOf(listOf(shift, group("'!?.,"), group("-_/:;")))
+        Panel.NUMPAD -> listOf("123", "456", "789", "-0.").map(::letters)
+        Panel.ALPHABET, Panel.KANA_QWERTY -> listOf("qwertyuiop", "asdfghjkl", "zxcvbnm").mapIndexed { index, row ->
+            val keys = letters(if (shifted) row.uppercase() else row)
+            if (index == 2) listOf(shift) + keys else keys
+        } + listOf(letters("',.-"))
+        Panel.SYMBOL_1 -> listOf("1234567890", "@#¥%&*-+=/", "!?()[]_.,").map(::letters) +
+            listOf(listOf(action("#+=", Command.SHIFT)) + letters(":'"))
+        Panel.SYMBOL_2 -> listOf("~`^|\\:;<>", "「」『』【】{}", "☆★♪〒…・〜").map(::letters) +
+            listOf(listOf(action("123", Command.SHIFT)) + letters("!?"))
+    }
+
+    /** Keep ten-letter rows full width on the cover screen and in password fields. */
+    fun wideRows(panel: Panel, shifted: Boolean, enterLabel: String): List<List<Key>> {
+        val rows = characters(panel, shifted)
+        val third = if (panel == Panel.SYMBOL_1 || panel == Panel.SYMBOL_2) {
+            listOf(rows.last().first()) + rows[2] + back
+        } else rows[2] + back
+        return listOf(rows[0], rows[1], third, listOf(language(panel), symbols, number,
+            space.copy(weight = 4f), enter(enterLabel).copy(weight = 1.7f)))
     }
 
     fun japanese(panel: Panel) = panel in setOf(Panel.KANA_FLICK, Panel.ROMAJI_FLICK, Panel.KANA_QWERTY)

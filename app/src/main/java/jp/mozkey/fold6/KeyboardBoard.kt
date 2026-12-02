@@ -4,12 +4,13 @@ import android.content.Context
 import android.content.res.Configuration
 import android.graphics.Typeface
 import android.os.Bundle
-import android.util.TypedValue
+import android.graphics.Color
 import android.view.accessibility.AccessibilityNodeInfo
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
+import android.widget.FrameLayout
 import android.widget.GridLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -31,7 +32,9 @@ internal class KeyboardBoard(
         paletteOpen = !paletteOpen
         render()
     }
+    private val guide = FlickGuide(context)
     private val frame = LinearLayout(context)
+    private var modeSide = 0
     private val current = mutableMapOf<Int, Panel>()
     private val caps = mutableSetOf<Int>()
     private var forced: Panel? = null
@@ -43,7 +46,11 @@ internal class KeyboardBoard(
 
     init {
         orientation = VERTICAL
-        addView(strip, LayoutParams(-1, context.px(44)))
+        layoutDirection = LAYOUT_DIRECTION_LTR
+        val header = FrameLayout(context)
+        header.addView(strip, FrameLayout.LayoutParams(-1, -1))
+        header.addView(guide, FrameLayout.LayoutParams(-1, -1))
+        addView(header, LayoutParams(-1, context.px(44)))
         addView(frame, LayoutParams(-1, -2))
         render()
     }
@@ -54,6 +61,7 @@ internal class KeyboardBoard(
         privateInput = sensitive
         paletteOpen = false
         tab = 0
+        modeSide = 0
         current.clear()
         caps.clear()
         strip.update(emptyList())
@@ -67,7 +75,7 @@ internal class KeyboardBoard(
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
-        if (shouldSplit(w) != activeSplit) post { render() }
+        if (w != oldw) post { render() }
     }
 
     private fun render() {
@@ -78,44 +86,130 @@ internal class KeyboardBoard(
         frame.removeAllViews()
         frame.orientation = HORIZONTAL
         val landscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-        val normal = if (landscape) 198 else 248
+        val normal = if (landscape) 178 else 216
         val max = (resources.configuration.screenHeightDp * .49).toInt().coerceAtLeast(118)
         frame.layoutParams = (frame.layoutParams as LayoutParams).also {
             it.height = context.px((normal * options.heightPercent / 100).coerceIn(110, max))
         }
-        if (paletteOpen) { renderPalette(); return }
+        guide.hide()
         val independent = activeSplit && options.independent
-        val count = if (activeSplit) 2 else 1
-        for (side in 0 until count) {
+        val slot = if (independent) modeSide else -1
+        val modePanel = panelAt(slot)
+        val outerRails = independent || KeyboardLayout.twelveKeys(modePanel)
+        val tools = buildList {
+            if (!paletteOpen && (independent || !outerRails)) {
+                add(toolbarKey(KeyboardLayout.cursorLeft, slot, modePanel))
+                add(toolbarKey(KeyboardLayout.cursorRight, slot, modePanel))
+            }
+            if (!paletteOpen && options.globe) add(toolbarKey(KeyboardLayout.globe, slot, modePanel))
+        }
+        strip.setControls(tools)
+        if (paletteOpen) { renderPalette(); return }
+
+        val paneCount = if (activeSplit) 2 else 1
+        val railWidth = minOf(context.px(if (activeSplit) 60 else 66), (width * .185f).toInt())
+        for (side in 0 until paneCount) {
             if (side == 1) frame.addView(View(context), LayoutParams(context.px(options.gap), 1))
-            val slot = if (independent) side else -1
-            val saved = if (independent) (if (side == 0) options.left else options.right) else (forced ?: options.cover)
-            val panel = current[slot] ?: saved
-            val keys = KeyboardLayout.rows(panel, slot in caps, options.globe, enter)
-            val rows = if (activeSplit && !independent) KeyboardLayout.splitRows(keys, side == 1) else keys
-            val column = LinearLayout(context).apply { orientation = VERTICAL }
+            val paneSlot = if (independent) side else -1
+            val panel = panelAt(paneSlot)
+            val pane = LinearLayout(context)
             val weight = if (side == 0) options.leftPercent else 100 - options.leftPercent
-            frame.addView(column, LayoutParams(0, -1, weight.toFloat()))
+            frame.addView(pane, LayoutParams(0, -1, weight.toFloat()))
+            if (outerRails && side == 0) pane.addView(modeRail(slot, modePanel, independent), LayoutParams(railWidth, -1))
+
+            val keys = if (outerRails) KeyboardLayout.characters(panel, paneSlot in caps)
+                else KeyboardLayout.wideRows(panel, paneSlot in caps, enter)
+            val rows = if (activeSplit && !independent) KeyboardLayout.splitRows(keys, side == 1) else keys
+            val column = vertical()
+            pane.addView(column, LayoutParams(0, -1, 1f))
             for (row in rows) {
                 val line = LinearLayout(context)
                 column.addView(line, LayoutParams(-1, 0, 1f))
                 for (spec in row) {
-                    val base = when (spec.command) { Command.ENTER -> colors.accent; else -> colors.key }
-                    val button = keyButton(spec.label, base, options.borders)
-                    val size = if (row.size > 7) 17f else if (spec.label.length in 2..4) 14f else 20f
-                    button.textSize = size
-                    installTouch(button, spec, slot, panel)
-                    line.addView(button, LayoutParams(0, -1, spec.weight).apply {
-                        val x = context.px(if (row.size > 7) 1 else 2)
-                        setMargins(x, context.px(2), x, context.px(2))
-                    })
+                    line.addView(boardKey(spec, paneSlot, panel, row.size > 6),
+                        weightedParams(spec.weight, horizontal = true, dense = row.size > 6))
+                }
+            }
+            if (outerRails && side == paneCount - 1) {
+                val edits = vertical()
+                pane.addView(edits, LayoutParams(railWidth, -1))
+                for (spec in listOf(KeyboardLayout.back, KeyboardLayout.space, KeyboardLayout.enter(enter))) {
+                    edits.addView(boardKey(spec, paneSlot, panel), weightedParams(if (spec.command == Command.ENTER) 2f else 1f))
                 }
             }
         }
     }
 
-    private fun keyButton(label: String, fill: Int, rounded: Boolean): TextView =
-        TextView(context).apply {
+    private fun panelAt(slot: Int) = current[slot] ?: when (slot) {
+        0 -> options.left
+        1 -> options.right
+        else -> forced ?: options.cover
+    }
+
+    private fun vertical() = LinearLayout(context).apply { orientation = VERTICAL }
+
+    private fun weightedParams(weight: Float, horizontal: Boolean = false, dense: Boolean = false) =
+        (if (horizontal) LayoutParams(0, -1, weight) else LayoutParams(-1, 0, weight)).apply {
+            val x = context.px(if (dense) 1 else 2)
+            setMargins(x, context.px(2), x, context.px(2))
+        }
+
+    private fun modeRail(slot: Int, panel: Panel, independent: Boolean): View = vertical().apply {
+        for (spec in listOf(KeyboardLayout.symbols, KeyboardLayout.number, KeyboardLayout.language(panel))) {
+            addView(boardKey(spec, slot, panel), weightedParams(1f))
+        }
+        val pair = LinearLayout(context)
+        addView(pair, LayoutParams(-1, 0, 1f))
+        if (independent) {
+            for ((index, label) in listOf("左", "右").withIndex()) {
+                val selected = index == modeSide
+                val tab = keyButton(label, if (selected) colors.accent else utilityColor(), options.borders)
+                tab.textSize = 14f
+                tab.isSelected = selected
+                tab.contentDescription = label + "側の文字種を切り替える"
+                tab.setOnClickListener { modeSide = index; listener.feedback(); render() }
+                pair.addView(tab, weightedParams(1f, horizontal = true, dense = true))
+            }
+        } else {
+            for (spec in listOf(KeyboardLayout.cursorLeft, KeyboardLayout.cursorRight)) {
+                pair.addView(boardKey(spec, slot, panel), weightedParams(1f, horizontal = true, dense = true))
+            }
+        }
+    }
+
+    private fun utilityColor(): Int {
+        fun mix(a: Int, b: Int) = (a + b) / 2
+        return Color.rgb(mix(Color.red(colors.key), Color.red(colors.background)),
+            mix(Color.green(colors.key), Color.green(colors.background)), mix(Color.blue(colors.key), Color.blue(colors.background)))
+    }
+
+    private fun choices(spec: Key) = if (spec.command == Command.SPACE) listOf(spec.label) + options.shortcuts else spec.outputs
+
+    private fun boardKey(spec: Key, slot: Int, panel: Panel, dense: Boolean = false): TextView {
+        val fill = when (spec.command) {
+            Command.ENTER -> colors.accent
+            Command.LETTER -> colors.key
+            else -> utilityColor()
+        }
+        val values = choices(spec)
+        val button = keyButton(spec.label, fill, options.borders, values)
+        button.textSize = when {
+            dense -> 17f
+            spec.label.length > 1 -> 15f
+            spec.command == Command.LETTER -> 22f
+            else -> 18f
+        }
+        installTouch(button, spec, slot, panel, values)
+        return button
+    }
+
+    private fun toolbarKey(spec: Key, slot: Int, panel: Panel): TextView = keyButton(spec.label, colors.background, false).apply {
+        textSize = 17f
+        installTouch(this, spec, slot, panel, emptyList())
+    }
+
+    private fun keyButton(label: String, fill: Int, rounded: Boolean, values: List<String> = emptyList()): TextView =
+        (if (values.drop(1).any { it.isNotEmpty() }) FlickKeyView(context, values) else TextView(context)).apply {
             text = label
             gravity = Gravity.CENTER
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
@@ -140,7 +234,8 @@ internal class KeyboardBoard(
                 caps.remove(slot)
                 render()
             }
-            Command.ENGLISH -> { current[slot] = Panel.ALPHABET; caps.remove(slot); render() }
+            Command.NUMBER -> { current[slot] = Panel.NUMPAD; caps.remove(slot); render() }
+            Command.ENGLISH -> { current[slot] = if (KeyboardLayout.twelveKeys(panel)) Panel.LATIN_FLICK else Panel.ALPHABET; caps.remove(slot); render() }
             Command.SYMBOLS -> { current[slot] = if (panel == Panel.SYMBOL_1) Panel.SYMBOL_2 else Panel.SYMBOL_1; render() }
             Command.SHIFT -> {
                 when (panel) {
@@ -157,12 +252,12 @@ internal class KeyboardBoard(
         }
     }
 
-    private fun installTouch(view: TextView, spec: Key, slot: Int, panel: Panel) {
+    private fun installTouch(view: TextView, spec: Key, slot: Int, panel: Panel, choices: List<String>) {
         var startX = 0f
         var startY = 0f
         var held = false
         var pointer = -1
-        val isMode = spec.command in listOf(Command.JAPANESE, Command.ENGLISH, Command.SYMBOLS)
+        val isMode = spec.command in listOf(Command.JAPANESE, Command.ENGLISH, Command.SYMBOLS, Command.NUMBER)
         val holdable = isMode || spec.command == Command.GLOBE || spec.command == Command.BACK
         if (holdable) view.setOnLongClickListener {
             when {
@@ -180,8 +275,17 @@ internal class KeyboardBoard(
                 if (spec.command == Command.BACK) view.postDelayed(this, 80)
             }
         }
-        val mainSize = view.textSize
-        val choices = if (spec.command == Command.SPACE) listOf(spec.label) + options.shortcuts else spec.outputs
+        val flick = view as? FlickKeyView
+        view.contentDescription = when (spec.command) {
+            Command.CURSOR_LEFT -> "カーソルを左へ"
+            Command.CURSOR_RIGHT -> "カーソルを右へ"
+            Command.BACK -> "削除"
+            Command.GLOBE -> "キーボード切替"
+            Command.NUMBER -> "数字入力"
+            Command.JAPANESE -> "日本語に切替"
+            Command.ENGLISH -> "英字に切替"
+            else -> null
+        }
         if (choices.size > 1) {
             view.accessibilityDelegate = object : View.AccessibilityDelegate() {
                 override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfo) {
@@ -201,18 +305,15 @@ internal class KeyboardBoard(
                 }
             }
         }
+        fun preview(dir: Direction) {
+            flick?.selectedDirection = dir
+            if (flick != null && options.preview) guide.show(view, choices, dir, colors)
+        }
         fun restore() {
             view.removeCallbacks(longAction)
-            view.setTextSize(TypedValue.COMPLEX_UNIT_PX, mainSize)
-            view.text = spec.label
+            flick?.selectedDirection = Direction.TAP
+            guide.hide(view)
             view.alpha = 1f
-        }
-        fun previewCenter() {
-            if (options.preview && choices.size > 1) {
-                fun option(i: Int) = choices.getOrNull(i).orEmpty().take(3)
-                view.setTextSize(TypedValue.COMPLEX_UNIT_PX, mainSize * .65f)
-                view.text = listOf(option(2), option(1) + " " + spec.label + " " + option(3), option(4)).joinToString("\n")
-            }
         }
         view.setOnClickListener { fire(spec, slot, panel, Direction.TAP) }
         view.setOnTouchListener { _, event ->
@@ -221,18 +322,13 @@ internal class KeyboardBoard(
                 MotionEvent.ACTION_DOWN -> {
                     pointer = event.getPointerId(0); startX = event.rawX; startY = event.rawY; held = false
                     view.alpha = .69f
-                    previewCenter()
+                    preview(Direction.TAP)
                     if (holdable) view.postDelayed(longAction, options.longPress.toLong())
                 }
-                MotionEvent.ACTION_MOVE -> if (which != Direction.TAP) {
-                    view.removeCallbacks(longAction)
-                    if (options.preview) {
-                        val hint = if (spec.command == Command.SPACE) options.shortcuts.getOrNull(which.ordinal - 1)
-                            else spec.value(which)
-                        view.setTextSize(TypedValue.COMPLEX_UNIT_PX, mainSize)
-                        view.text = hint?.take(5)?.ifEmpty { spec.label } ?: spec.label
-                    }
-                } else previewCenter()
+                MotionEvent.ACTION_MOVE -> if (pointer >= 0 && !held) {
+                    if (which != Direction.TAP) view.removeCallbacks(longAction)
+                    preview(which)
+                }
                 MotionEvent.ACTION_UP -> {
                     restore()
                     if (pointer == event.getPointerId(0) && !held) {

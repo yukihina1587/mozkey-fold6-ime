@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Typeface
 import android.view.Gravity
 import android.view.MotionEvent
+import android.view.View
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -33,6 +34,7 @@ internal class Suggestions(
         }
     }
     private val indicator = TextView(context)
+    private val controls = LinearLayout(context)
     private val emoji = TextView(context)
     init {
         orientation = HORIZONTAL
@@ -43,12 +45,18 @@ internal class Suggestions(
         addView(indicator, LayoutParams(context.px(14), -1))
         scroller.addView(chips)
         addView(scroller, LayoutParams(0, -1, 1f))
+        addView(controls, LayoutParams(-2, -1))
         emoji.gravity = Gravity.CENTER
         emoji.textSize = 22f
         emoji.setOnClickListener { palette() }
         addView(emoji, LayoutParams(context.px(48), -1))
         showingPalette(false)
     }
+    fun setControls(buttons: List<View>) {
+        controls.removeAllViews()
+        for (button in buttons) controls.addView(button, LayoutParams(context.px(36), -1))
+    }
+
     fun showingPalette(open: Boolean) {
         emoji.text = if (open) "⌨" else "☺"
         emoji.contentDescription = if (open) "キーボードに戻る" else "絵文字・顔文字"

@@ -2,15 +2,29 @@
 
 Galaxy Z Fold6 向けの日本語キーボードです。開いた画面では、たとえば左親指でローマ字フリックしながら、右親指で数字を入力できます。端末を閉じるとカバー画面に合う通常配列に戻ります。日本語変換と Zenz の文脈補正は端末内で動きます。
 
-**[ベータ4のAPKをダウンロード](https://github.com/yukihina1587/mozkey-fold6-ime/releases/download/fold6-v0.1.0-beta.4/mozkey-fold6-0.1.0-beta.4.apk)** · [更新履歴と SHA-256](https://github.com/yukihina1587/mozkey-fold6-ime/releases)
+**[ベータ5のAPKをダウンロード](https://github.com/yukihina1587/mozkey-fold6-ime/releases/download/fold6-v0.1.0-beta.5/mozkey-fold6-0.1.0-beta.5.apk)** · [更新履歴と SHA-256](https://github.com/yukihina1587/mozkey-fold6-ime/releases)
 
 ## インストール・更新
 
 1. Fold6 で上の APK を開きます。初めて APK を開くブラウザやファイル管理アプリでは、Galaxy の「不明なアプリのインストール」でそのアプリを許可します。root 化は不要です。
 2. 新規インストール後、「Mozkey Fold6」を開き、**キーボードを有効にする**、**Mozkey Fold6 に切り替える**の順に押します。同じ画面で試し打ちできます。
-3. 旧 Mozkey Fold6 のベータ1〜3からは、アプリをアンインストールせずに APK を開き、**更新**を選んでください。旧版と同じアプリID・署名で配布し、設定とユーザー辞書を引き継ぎます。更新後に別のキーボードが表示された場合は、「Mozkey Fold6 に切り替える」で選び直してください。
+3. Mozkey Fold6 のベータ1〜4からは、アプリをアンインストールせずに APK を開き、**更新**を選んでください。旧版と同じアプリID・署名で配布し、設定とユーザー辞書を引き継ぎます。更新後に別のキーボードが表示された場合は、「Mozkey Fold6 に切り替える」で選び直してください。
 
 GitHub Releases で無料配布しています。Obtainium で更新を確認する場合は、この新しいリポジトリの URL を登録し、プレリリースを対象に含めてください。旧配布先からの追跡先変更は手動です。対象は Android 11 以降で、配布 APK には Fold6 用の arm64 とエミュレーター用の x86_64 が入っています。
+
+## キーの位置とフリック
+
+かなフリックは中央に「あ・か・さ」から始まる3列×4段の文字キーを置き、左列で記号・数字・日本語／英字を切り替えます。右列は上から削除、空白、縦長の確定（改行）キーです。内側画面の独立配列では、左下の「左」「右」で文字種を変えたい側を選びます。文字種キーを長押しすると、その側の設定配列に戻ります。
+
+フリック先は各キーの上下左右に小さく表示されます。たとえば「あ」の左は「い」、上は「う」、右は「え」、下は「お」です。キーに触れると候補バーにも矢印と割り当てが表示され、指を動かすと離したときに入る文字や定型文を大きく確認できます。空白キーにも登録した4方向の割り当てが反映されます。候補バーのガイドは、設定の「フリック中に候補バーにも入力先を表示」で切り替えられます。
+
+カバー画面で「あ」に触れたときの表示です。
+
+![かなキーの四方にフリック先があり、候補バーにも「← い」「↑ う」「→ え」「↓ お」が並んでいる](docs/flick-guide.png)
+
+内側画面で、左にかなフリック、右にテンキーを選んだ例です。
+
+![内側画面で、かなフリックとテンキーが削除・空白・確定キーを共有する配列](docs/fold6-split.png)
 
 ## 自分に合わせる
 
@@ -26,6 +40,6 @@ GitHub Releases で無料配布しています。Obtainium で更新を確認す
 
 ## 原版とライセンス
 
-このリポジトリは、**原版の Mozkey を変換エンジンに使い、Android アプリを独立して実装したもの**です。原版と Mozc の開発者に感謝します。旧版の公開履歴は別リポジトリにあります。本アプリはコミュニティによる非公式版です。[原版 Mozkey の使用コミット](https://github.com/koyasi777/mozkey/tree/0ebb488c651c1786de6577dc4363356f10e2dccc) · [Mozc](https://github.com/google/mozc) · [旧 Fold6 版](https://github.com/yukihina1587/mozkey-fold6) · [旧版の Android 移植元](https://github.com/HUKA-CHAN/mozkey_Android/tree/android17-ime)
+このリポジトリは、**原版の Mozkey を変換エンジンに使い、Android アプリを独立して実装したもの**です。原版と Mozc の開発者に感謝します。本アプリはコミュニティによる非公式版です。[原版 Mozkey の使用コミット](https://github.com/koyasi777/mozkey/tree/0ebb488c651c1786de6577dc4363356f10e2dccc) · [Mozc](https://github.com/google/mozc) · [旧版の Android 移植元](https://github.com/HUKA-CHAN/mozkey_Android/tree/android17-ime)
 
-ベータ4のシステム辞書は Mozc の基本辞書・補助データと郵便番号を使用します。旧版で追加していた日次辞書を外したため、一部の固有名詞などで変換候補が変わります。Zenz モデルは配布元の CC BY-SA 4.0 表示に従い、無改変で同梱しています。アプリの設定でもライセンス全文を読めます。[同梱物・著作者・各ライセンス](app/src/main/assets/licenses/FOLD6-NOTICES.txt) · [Android クライアントのライセンス](LICENSE) · [ビルドと検証](BUILDING.md)
+ベータ4以降のシステム辞書は Mozc の基本辞書・補助データと郵便番号を使用します。旧版で追加していた日次辞書を外したため、一部の固有名詞などで変換候補が変わります。Zenz モデルは配布元の CC BY-SA 4.0 表示に従い、無改変で同梱しています。アプリの設定でもライセンス全文を読めます。[同梱物・著作者・各ライセンス](app/src/main/assets/licenses/FOLD6-NOTICES.txt) · [Android クライアントのライセンス](LICENSE) · [ビルドと検証](BUILDING.md)

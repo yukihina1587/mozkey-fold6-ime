@@ -161,7 +161,7 @@ class SettingsActivity : Activity(), SharedPreferences.OnSharedPreferenceChangeL
         choose("フリック感度", listOf(8,12,18,24,32), options::distance, { "$it dp" }) { options.distance = it }
         choose("長押しの判定時間", (300..800 step 50).toList(), options::longPress, { "$it ms" }) { options.longPress = it }
         action("空白キーのフリック割り当て", { options.shortcuts.joinToString("　") { it.ifEmpty { "―" } } }) { shortcutDialog() }
-        toggle("フリック時に文字をプレビュー", options::preview) { options.preview = it }
+        toggle("フリック中に候補バーにも入力先を表示", options::preview) { options.preview = it }
         toggle("キー入力時に振動する", options::haptic) { options.haptic = it }
         choose("キーの振動の強さ", (0..3).toList(), options::strength, { listOf("端末の標準", "弱", "中", "強")[it] }) { options.strength = it }
         choose("キー操作音の音量", (0..100 step 10).toList(), options::volume, { if (it == 0) "オフ" else "$it%" }) { options.volume = it }
