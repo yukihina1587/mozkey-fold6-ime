@@ -1,0 +1,17 @@
+diff --git a/src/session/session.cc b/src/session/session.cc
+index f76170d..2679f32 100644
+--- a/src/session/session.cc
++++ b/src/session/session.cc
+@@ -278,7 +278,12 @@ constexpr uint32_t kMinZenzDeferredPresentationTimeoutMsec = 50;
+ constexpr uint32_t kMaxZenzDeferredPresentationTimeoutMsec = 3000;
+ constexpr uint32_t kMaxZenzLiveCorrectionRightContextLength = 128;
+ constexpr uint32_t kMaxZenzLiveCorrectionDelayMsec = 5000;
++// On-device inference shares CPU time with the foreground Android app.
++#ifdef __ANDROID__
++constexpr uint32_t kMaxZenzLiveCorrectionTimeoutMsec = 3000;
++#else
+ constexpr uint32_t kMaxZenzLiveCorrectionTimeoutMsec = 1000;
++#endif
+
+ // This is not the model inference timeout.  It is the maximum time the session
+ // keeps polling the async worker after the request has been submitted.  Cold

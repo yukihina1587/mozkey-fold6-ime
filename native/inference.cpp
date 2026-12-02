@@ -15,6 +15,7 @@ using Clock = std::chrono::steady_clock;
 std::mutex model_mutex;
 std::atomic_bool ready = false;
 std::atomic<jlong> completions{0};
+std::atomic<jint> last_budget_ms{0};
 std::unique_ptr<llama_model, decltype(&llama_model_free)> model(nullptr, llama_model_free);
 std::unique_ptr<llama_context, decltype(&llama_free)> context(nullptr, llama_free);
 
@@ -78,11 +79,15 @@ Java_jp_mozkey_fold6_Zenz_load(JNIEnv* env, jclass, jstring path) {
 extern "C" JNIEXPORT jlong JNICALL
 Java_jp_mozkey_fold6_Zenz_completions(JNIEnv*, jclass) { return completions.load(); }
 
+extern "C" JNIEXPORT jint JNICALL
+Java_jp_mozkey_fold6_Zenz_lastBudgetMs(JNIEnv*, jclass) { return last_budget_ms.load(); }
+
 extern "C" bool fold_model_ready() { return ready.load(); }
 
 extern "C" int fold_complete(const char* prompt, int timeout_ms, int max_chars,
                              bool (*cancelled)(void*), void* owner,
                              char* result, int capacity) {
+  last_budget_ms.store(timeout_ms);
   Budget budget{Clock::now() + std::chrono::milliseconds(timeout_ms), cancelled, owner};
   std::lock_guard<std::mutex> lock(model_mutex);
   if (!context || !prompt || !result || max_chars < 1 || capacity < 2) return 0;

@@ -37,6 +37,7 @@ apply_once() {
 checkout "$upstream" https://github.com/koyasi777/mozkey.git 0ebb488c651c1786de6577dc4363356f10e2dccc
 checkout "$llama" https://github.com/ggml-org/llama.cpp.git 620d2225cc436ab0b001e3200e590e3b286ef9ab
 apply_once "$upstream" "$repo/native/mozkey-android.patch"
+apply_once "$upstream" "$repo/native/mozkey-android-timeout.patch"
 install -m 644 "$repo/native/fold_client.h" "$repo/native/fold_zenz.h" "$upstream/src/session/"
 tokenizer="$upstream/src/mac/installer/zenz_runtime/patches/llama-vocab-gpt2-small-japanese-char.patch"
 model="$upstream/src/win32/installer/zenz_runtime/models/zenz-v3.2-small-Q5_K_M.gguf"

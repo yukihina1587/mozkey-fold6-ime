@@ -22,6 +22,7 @@ internal object Mozc {
 internal object Zenz {
     @JvmStatic external fun load(path: String?): Boolean
     @JvmStatic external fun completions(): Long
+    @JvmStatic external fun lastBudgetMs(): Int
 }
 
 /** Process-local counts and versions only; no text from the editor is stored. */
@@ -37,6 +38,7 @@ object EngineStats {
         "開始したセッション ${sessions.get()} 回",
         "変換エンジンの呼び出し ${commands.get()} 回",
         "Zenz モデル " + if (model) "ロード済み" else "未ロード",
+        "直近の Zenz 推論の制限時間 " + (if (model) Zenz.lastBudgetMs() else 0) + " ms",
         "Zenz の推論完了 " + (if (model) Zenz.completions() else 0L) + " 回",
         "Zenz 補正を適用した応答 ${corrections.get()} 回",
     ).joinToString("\n")
@@ -128,7 +130,7 @@ class Engine(context: Context) : AutoCloseable {
         val current = exchange(InputType.GET_CONFIG).config
         val options = current.toBuilder().setUseLiveConversion(live)
             .setUseZenzLiveCorrection(live && zenz && modelReady && !privateMode)
-            .setZenzLiveCorrectionTimeoutMsec(zenzTimeout.coerceIn(100, 10000))
+            .setZenzLiveCorrectionTimeoutMsec(zenzTimeout.coerceIn(100, 3000))
             .build()
         if (options != current) exchange(InputType.SET_CONFIG) { config = options }
         session = exchange(InputType.CREATE_SESSION).id
