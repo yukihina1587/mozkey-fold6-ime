@@ -1,0 +1,38 @@
+name: Android
+on:
+  push:
+    branches: [fold6]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 95
+    env:
+      MOZKEY_BUILD_DIR: ${{ github.workspace }}/build/sources
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v5
+        with:
+          gradle-version: '9.5.0'
+      - name: Install Android build tools
+        run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" "build-tools;37.0.0" "cmake;3.22.1" "ndk;28.2.13676358"'
+      - name: Build Mozkey, the dictionary and Zenz
+        run: bash scripts/prepare-engine.sh
+      - name: Assemble and lint
+        run: gradle :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug --max-workers=3
+      - name: Check the packaged assets and native alignment
+        run: |
+          apk=app/build/outputs/apk/debug/app-debug.apk
+          python3 scripts/verify-apk.py "$apk"
+          "$ANDROID_HOME/build-tools/37.0.0/zipalign" -c -P 16 4 "$apk"

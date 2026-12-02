@@ -1,0 +1,36 @@
+Mozkey Fold6 — ベータ4の同梱物と出典
+
+Android アプリ・配列・設定
+このアプリは yukihina1587/mozkey-fold6-ime で開発しています。Android クライアントと原版への接続コードには Fold6-LICENSE.txt（BSD 3-Clause）を適用します。
+https://github.com/yukihina1587/mozkey-fold6-ime
+
+日本語変換
+Google および Mozc の開発者による Mozc を基に、koyasi777/mozkey が実装した変換とライブ補正を使用しています。原版のソースを下記の版に固定し、Android 用の接続と辞書構成を変更してビルドしています。原版の著作権表示・条件・免責事項は Mozc-LICENSE.txt に収録しています。
+https://github.com/koyasi777/mozkey/tree/0ebb488c651c1786de6577dc4363356f10e2dccc
+https://github.com/google/mozc
+
+変換辞書と郵便番号
+Mozc の基本辞書、補助語彙、手動登録語彙、変換用データに、原版が固定した日本郵便の町域・大口事業所の郵便番号データを組み合わせました。IPAdic・ICOT・沖縄辞書の原文は Mozc-dictionary-README.txt に、用例・郵便番号などの表示は credits_en.html にあります。同ファイルはデスクトップ版でも使用される上流のクレジットの原文です。
+https://github.com/koyasi777/mozkey/tree/0ebb488c651c1786de6577dc4363356f10e2dccc/src/data/dictionary_oss
+https://github.com/hiroyuki-komatsu/japanpost_zipcode/tree/621d059fbcbfae17bfca15b439692bae934268c3
+https://www.post.japanpost.jp/service/search/zipcode/download/readme.html
+https://www.post.japanpost.jp/service/search/zipcode/download/office/readme.html
+
+旧版の辞書について
+ベータ1〜3で利用した追加の日次辞書を外しました。DICTIONARY_NOTICES.md と SudachiDict-LEGAL.txt はこの旧構成の参考資料です。利用者が自分で登録した単語はアプリのユーザー辞書に保存されます。
+
+Zenz v3.2 small GGUF
+モデルの公開者は Miwa-Keita、配布元は Miwa-Keita/zenz-v3.2-small-gguf です。GGUF に記録されたベースモデルは 京都大学 KU-NLP の GPT2 Small Japanese Char です。公開者の ggml-model-Q5_K_M.gguf を、重み・量子化を変更せず zenz-v3.2-small-Q5_K_M.gguf として APK に収録しました。下記の配布元が同一の重みについて掲示している CC BY-SA 4.0 に従って提供します。再配布・改変時の表示、変更の明示、改変版の継承条件は CC-BY-SA-4.0.txt を参照してください。
+配布ファイルの SHA-256 は 29c223d4c23327b80fd13ebb5ab2555057a46317997d5da391584ffbef0db673 です。
+https://huggingface.co/Miwa-Keita/zenz-v3.2-small-gguf/tree/ef3e66e3665fe6a19598e6578e9b88a994b647fd
+https://huggingface.co/ku-nlp/gpt2-small-japanese-char
+https://creativecommons.org/licenses/by-sa/4.0/
+
+ライブラリ
+llama.cpp / ggml は ggml authors による MIT ライセンスのソフトウェアです。原版のトークナイザーパッチを適用して Android 向けに構築しました。llama.cpp-MIT.txt、llamafile-LICENSE.txt、JSON-LICENSE.txt を参照してください。
+https://github.com/ggml-org/llama.cpp/tree/620d2225cc436ab0b001e3200e590e3b286ef9ab
+
+Protocol Buffers と UTF-8 検証には Protobuf-LICENSE.txt および UTF8-range-LICENSE.txt、Abseil と Kotlin 標準ライブラリ（JetBrains・貢献者）には Apache-2.0.txt、LLVM のランタイムには LLVM-NOTICE.txt、その他の通知には zlib-LICENSE.txt、Unicode-LICENSE.txt と credits_en.html を収録しています。
+https://github.com/protocolbuffers/protobuf
+https://github.com/abseil/abseil-cpp
+https://github.com/JetBrains/kotlin
