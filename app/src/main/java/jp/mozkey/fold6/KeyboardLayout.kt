@@ -13,7 +13,7 @@ internal fun direction(x: Float, y: Float, threshold: Float): Direction = when {
 
 internal enum class Command {
     LETTER, SPACE, BACK, ENTER, JAPANESE, ENGLISH, SYMBOLS, NUMBER, SHIFT, MODIFY,
-    CURSOR_LEFT, CURSOR_RIGHT, GLOBE, PICK_IME, RESTORE, SETTINGS
+    CURSOR_LEFT, CURSOR_RIGHT, PANE_LEFT, PANE_RIGHT, GLOBE, PICK_IME, RESTORE, SETTINGS, EMOJI
 }
 
 internal data class Key(
@@ -21,7 +21,9 @@ internal data class Key(
     val command: Command,
     val outputs: List<String> = emptyList(),
     val weight: Float = 1f,
+    val literalFlicks: Set<Direction> = emptySet(),
 ) {
+    fun flicks() = Direction.entries.drop(1).map(::value)
     fun value(direction: Direction) = outputs.getOrElse(direction.ordinal) { "" }
 }
 
@@ -38,21 +40,47 @@ internal object KeyboardLayout {
         listOf("@-_/@", "abc", "def"), listOf("ghi", "jkl", "mno"), listOf("pqrs", "tuv", "wxyz"),
     )
 
+    // In each group the symbols follow left, up, right, down, just like custom flicks.
+    val numberFlicks = mapOf(
+        "1" to "/:@~", "2" to "\"\\%'", "3" to "+×÷−", "4" to "*;&·",
+        "5" to "¥₩€$", "6" to "<^>=", "7" to "#♪〒※", "8" to "[{]}",
+        "9" to "☆○◇♡", "-" to "「□」…", "0" to "(_)", "." to ",?!"
+    ).mapValues { (_, symbols) -> (0..3).map { symbols.getOrNull(it)?.toString().orEmpty() } }
+
+    fun holdDigit(panel: Panel, key: Key): String? {
+        if (key.command != Command.LETTER) return null
+        val group = when (panel) {
+            Panel.KANA_FLICK -> "あかさたなはまやらわ"
+            Panel.ROMAJI_FLICK, Panel.LATIN_FLICK -> "@adgjmptw'"
+            else -> return null
+        }
+        val index = group.indexOf(key.label.lowercase())
+        return "1234567890".getOrNull(index)?.toString()
+    }
+
     val back = action("⌫", Command.BACK)
     val space = action("空白", Command.SPACE)
     val symbols = action("記号", Command.SYMBOLS)
-    val number = action("123", Command.NUMBER)
+    val number = Key("123", Command.NUMBER, listOf("", "", "", "", "_"))
     val cursorLeft = action("←", Command.CURSOR_LEFT)
     val cursorRight = action("→", Command.CURSOR_RIGHT)
     val globe = action("🌐", Command.GLOBE)
+    val emoji = action("☺", Command.EMOJI)
     private val shift = action("⇧", Command.SHIFT)
 
     fun enter(label: String) = action(label, Command.ENTER)
     fun language(panel: Panel) = action("あA", if (japanese(panel)) Command.ENGLISH else Command.JAPANESE)
+    fun qwerty(panel: Panel) = panel == Panel.ALPHABET || panel == Panel.KANA_QWERTY
     fun twelveKeys(panel: Panel) = panel in listOf(Panel.KANA_FLICK, Panel.ROMAJI_FLICK, Panel.LATIN_FLICK, Panel.NUMPAD)
 
     /** Four rows for a character panel. The surrounding controls are shared on the inner display. */
-    fun characters(panel: Panel, shifted: Boolean): List<List<Key>> = when (panel) {
+    fun characters(panel: Panel, shifted: Boolean,
+        configure: ((Panel, Key) -> Key)? = null): List<List<Key>> {
+        val rows = defaultCharacters(panel, shifted)
+        return if (configure == null) rows else rows.map { row -> row.map { configure(panel, it) } }
+    }
+
+    private fun defaultCharacters(panel: Panel, shifted: Boolean): List<List<Key>> = when (panel) {
         Panel.KANA_FLICK -> kanaGroups.map { it.map(::group) } + listOf(listOf(
             action("小゛゜", Command.MODIFY), group("わをんー〜"), group("、。？！…")))
         Panel.ROMAJI_FLICK, Panel.LATIN_FLICK -> latinGroups.map { row ->
@@ -62,8 +90,11 @@ internal object KeyboardLayout {
             }
         } + listOf(listOf(shift, group("'!?.,"), group("-_/:;")))
         Panel.NUMPAD -> listOf("123", "456", "789", "-0.").map(::letters)
-        Panel.ALPHABET, Panel.KANA_QWERTY -> listOf("qwertyuiop", "asdfghjkl", "zxcvbnm").mapIndexed { index, row ->
-            val keys = letters(if (shifted) row.uppercase() else row)
+        Panel.ALPHABET, Panel.KANA_QWERTY -> QwertyFlicks.rows.mapIndexed { index, row ->
+            val keys = row.map { letter ->
+                val label = (if (shifted) letter.uppercaseChar() else letter).toString()
+                Key(label, Command.LETTER, listOf(label) + QwertyFlicks.defaults(letter))
+            }
             if (index == 2) listOf(shift) + keys else keys
         } + listOf(letters("',.-"))
         Panel.SYMBOL_1 -> listOf("1234567890", "@#¥%&*-+=/", "!?()[]_.,").map(::letters) +
@@ -73,16 +104,34 @@ internal object KeyboardLayout {
     }
 
     /** Keep ten-letter rows full width on the cover screen and in password fields. */
-    fun wideRows(panel: Panel, shifted: Boolean, enterLabel: String): List<List<Key>> {
-        val rows = characters(panel, shifted)
+    fun wideRows(panel: Panel, shifted: Boolean, enterLabel: String, spaceKey: Key = space,
+        controls: ControlLayout = ControlLayout(), configure: ((Panel, Key) -> Key)? = null): List<List<Key>> {
+        val customControls = controls.position != ControlPosition.STANDARD
+        val rows = characters(panel, shifted, configure)
         val third = if (panel == Panel.SYMBOL_1 || panel == Panel.SYMBOL_2) {
             listOf(rows.last().first()) + rows[2] + back
         } else rows[2] + back
-        return listOf(rows[0], rows[1], third, listOf(language(panel), symbols, number,
-            space.copy(weight = 4f), enter(enterLabel).copy(weight = 1.7f)))
+        val bottom = buildList {
+            if (!customControls) add(language(panel))
+            add(symbols)
+            add(number)
+            add(spaceKey.copy(weight = 4f))
+            if (!customControls) add(enter(enterLabel).copy(weight = 1.7f * controls.enterWidth / 100f))
+        }
+        return listOf(rows[0], rows[1], third, bottom)
     }
 
     fun japanese(panel: Panel) = panel in setOf(Panel.KANA_FLICK, Panel.ROMAJI_FLICK, Panel.KANA_QWERTY)
+
+    /**
+     * Sides that show QWERTY with its controls in rows when each half has its own layout.
+     * At least one side keeps the shared control columns, so the side selectors stay reachable.
+     */
+    fun wideQwertySides(separateHalves: Boolean, panels: List<Panel>): Set<Int> {
+        if (!separateHalves) return emptySet()
+        val sides = panels.indices.filter { qwerty(panels[it]) }.toSet()
+        return if (sides.size == panels.size) emptySet() else sides
+    }
     fun modified(kana: String): String? {
         for (cycle in listOf("あぁ", "いぃ", "うぅゔ", "えぇ", "おぉ", "かが", "きぎ", "くぐ", "けげ", "こご",
             "さざ", "しじ", "すず", "せぜ", "そぞ", "ただ", "ちぢ", "つっづ", "てで", "とど", "はばぱ",

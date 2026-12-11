@@ -2,6 +2,8 @@ package jp.mozkey.fold6
 
 import android.content.ComponentCallbacks2
 import android.content.Context
+import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
 import android.inputmethodservice.InputMethodService
 import android.media.AudioManager
 import android.os.Build
@@ -16,6 +18,7 @@ import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
 import android.view.View
 import android.view.WindowInsets
+import android.view.inputmethod.CursorAnchorInfo
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
 import android.view.inputmethod.InputMethodManager
@@ -33,12 +36,14 @@ open class FoldIme : InputMethodService() {
 
     @Volatile private var editorId = 0L
     private var strip: KeyboardBoard? = null
-    private var editorHasComposition = false
+    private val composition = EditorComposition()
     private var forcedPanel: Panel? = null
     private var enterLabel = "確定"
     private var isPrivate = false
     private var passwordField = false
     private var connection: InputConnection? = null
+    private val visibility = EditorVisibility()
+    private var monitoringCursor = false
 
     // Worker-thread state. The revision identifies the user's input, not the index of a candidate.
     private var state: Engine.State? = null
@@ -50,6 +55,7 @@ open class FoldIme : InputMethodService() {
 
     override fun onCreate() {
         super.onCreate()
+        window.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
         options = Options(this)
         thread = HandlerThread("MozkeyConversion").apply { start() }
         worker = Handler(thread.looper)
@@ -57,9 +63,40 @@ open class FoldIme : InputMethodService() {
 
     override fun onEvaluateFullscreenMode() = false
 
+    override fun onComputeInsets(outInsets: Insets) {
+        super.onComputeInsets(outInsets)
+        val decor = window.window?.decorView ?: return
+        val board = strip ?: return
+        if (!isInputViewShown || !board.floatingTouchRegion(outInsets.touchableRegion)) return
+        outInsets.touchableInsets = Insets.TOUCHABLE_INSETS_REGION
+        if (options.editorLayout == EditorLayout.AUTO) {
+            val origin = IntArray(2)
+            board.getLocationOnScreen(origin)
+            if (!visibility.canOverlay(origin[1], px(48))) return
+        }
+        outInsets.contentTopInsets = decor.height
+        outInsets.visibleTopInsets = decor.height
+    }
+
+    override fun onUpdateCursorAnchorInfo(info: CursorAnchorInfo?) {
+        super.onUpdateCursorAnchorInfo(info)
+        if (monitoringCursor && visibility.update(info)) strip?.requestLayout()
+    }
+
+    private fun stopCursorMonitoring() {
+        if (monitoringCursor) connection?.requestCursorUpdates(0)
+        monitoringCursor = false
+        visibility.reset()
+    }
+
     private val keyboardListener = object : KeyboardListener {
         override fun key(panel: Panel, key: Key, direction: Direction) = dispatchKey(panel, key, direction)
         override fun longKey(command: Command) { if (command == Command.PICK_IME) picker() }
+        override fun edit(action: EditAction, select: Boolean, steps: Int) {
+            if (isPrivate && (action == EditAction.COPY || action == EditAction.CUT)) return
+            val id = editorId
+            execute(id) { finishAnd(id) { action.perform(it, select, steps) } }
+        }
         override fun expression(text: String) = literal(text)
         override fun pick(choice: Suggestion) = select(choice)
         override fun feedback() = playFeedback()
@@ -69,7 +106,9 @@ open class FoldIme : InputMethodService() {
         strip = board
         board.setOnApplyWindowInsetsListener { view, insets ->
             val safe = insets.getInsets(WindowInsets.Type.navigationBars() or WindowInsets.Type.displayCutout())
-            view.setPadding(safe.left, 0, safe.right, safe.bottom)
+            // Gesture navigation can still claim an upward flick when its bar is hidden.
+            val gestures = insets.getInsetsIgnoringVisibility(WindowInsets.Type.mandatorySystemGestures())
+            view.setPadding(safe.left, 0, safe.right, maxOf(safe.bottom, gestures.bottom, px(options.bottomClearance)))
             insets
         }
         board.begin(forcedPanel, enterLabel, isPrivate)
@@ -78,8 +117,9 @@ open class FoldIme : InputMethodService() {
     override fun onStartInput(attribute: EditorInfo, restarting: Boolean) {
         super.onStartInput(attribute, restarting)
         val id = ++editorId
+        stopCursorMonitoring()
         connection = currentInputConnection
-        editorHasComposition = false
+        setEditorComposing(false)
         val type = attribute.inputType
         val kind = type and InputType.TYPE_MASK_CLASS
         val variety = type and InputType.TYPE_MASK_VARIATION
@@ -96,7 +136,8 @@ open class FoldIme : InputMethodService() {
                 InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS, InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS)) -> Panel.ALPHABET
             else -> null
         }
-        enterLabel = when (attribute.imeOptions and EditorInfo.IME_MASK_ACTION) {
+        enterLabel = if (attribute.imeOptions and EditorInfo.IME_FLAG_NO_ENTER_ACTION != 0) "改行"
+        else when (attribute.imeOptions and EditorInfo.IME_MASK_ACTION) {
             EditorInfo.IME_ACTION_SEARCH -> "検索"
             EditorInfo.IME_ACTION_GO -> "移動"
             EditorInfo.IME_ACTION_SEND -> "送信"
@@ -126,15 +167,31 @@ open class FoldIme : InputMethodService() {
     override fun onStartInputView(info: EditorInfo, restarting: Boolean) {
         super.onStartInputView(info, restarting)
         strip?.begin(forcedPanel, enterLabel, isPrivate)
+        strip?.showComposing(composition.active)
+        val ic = connection
+        if (options.editorLayout == EditorLayout.AUTO && !passwordField && ic != null) {
+            val mode = InputConnection.CURSOR_UPDATE_IMMEDIATE or InputConnection.CURSOR_UPDATE_MONITOR
+            monitoringCursor = true
+            val filtered = Build.VERSION.SDK_INT >= 33 && ic.requestCursorUpdates(mode,
+                InputConnection.CURSOR_UPDATE_FILTER_INSERTION_MARKER or InputConnection.CURSOR_UPDATE_FILTER_EDITOR_BOUNDS)
+            if (!filtered) monitoringCursor = ic.requestCursorUpdates(mode)
+        }
         // A view can be recreated after the session has already produced suggestions.
         val id = editorId
         execute(id) { state?.let { showCandidates(id, it) } }
     }
 
+    override fun onFinishInputView(finishingInput: Boolean) {
+        stopCursorMonitoring()
+        super.onFinishInputView(finishingInput)
+        if (!finishingInput && composition.active) forgetComposition()
+    }
+
     override fun onFinishInput() {
         val id = ++editorId
+        stopCursorMonitoring()
         connection = null
-        editorHasComposition = false
+        setEditorComposing(false)
         execute(id) {
             cancelCallback()
             state = null
@@ -200,7 +257,7 @@ open class FoldIme : InputMethodService() {
             try {
                 if (next.committed.isNotEmpty()) {
                     ic.commitText(next.committed, 1)
-                    editorHasComposition = false
+                    setEditorComposing(false)
                 }
                 if (next.preedit.isNotEmpty()) {
                     if (Build.VERSION.SDK_INT >= 37) {
@@ -210,11 +267,11 @@ open class FoldIme : InputMethodService() {
                     } else {
                         ic.setComposingText(next.preedit, 1)
                     }
-                    editorHasComposition = true
-                } else if (editorHasComposition) {
+                    setEditorComposing(true)
+                } else if (composition.active) {
                     ic.setComposingText("", 1)
                     ic.finishComposingText()
-                    editorHasComposition = false
+                    setEditorComposing(false)
                 }
                 after?.invoke(ic)
             } finally { ic.endBatchEdit() }
@@ -245,6 +302,29 @@ open class FoldIme : InputMethodService() {
             strip?.candidates(items)
             strip?.status(result.zenzPending, result.zenzApplied)
         } }
+    }
+
+    private fun setEditorComposing(value: Boolean) {
+        composition.active = value
+        strip?.showComposing(value)
+    }
+
+    private fun clearSuggestions() {
+        strip?.candidates(emptyList())
+        strip?.status(false, false)
+    }
+
+    // An editor can send and clear its draft without starting a new input session.
+    private fun forgetComposition() {
+        val id = ++editorId
+        setEditorComposing(false)
+        clearSuggestions()
+        execute(id) {
+            revision++
+            cancelCallback()
+            lastKana = ""
+            state = engine.reset()
+        }
     }
 
     private fun select(choice: Suggestion) {
@@ -300,7 +380,9 @@ open class FoldIme : InputMethodService() {
             Command.LETTER -> {
                 val value = key.value(direction)
                 if (value.isEmpty()) return
-                if (!passwordField && KeyboardLayout.japanese(panel)) execute(id) {
+                val compose = KeyboardLayout.japanese(panel) && direction !in key.literalFlicks &&
+                    (panel != Panel.KANA_QWERTY || direction == Direction.TAP)
+                if (!passwordField && compose) execute(id) {
                     lastKana = if (panel == Panel.KANA_FLICK) value else ""
                     changed(id, { engine.type(value) })
                 } else literal(value)
@@ -311,7 +393,7 @@ open class FoldIme : InputMethodService() {
                 lastKana = replacement
                 changed(id, { engine.backspace(); engine.type(replacement) })
             }
-            Command.SPACE -> if (direction != Direction.TAP) literal(options.shortcuts[direction.ordinal - 1])
+            Command.SPACE -> if (direction != Direction.TAP) literal(key.value(direction))
                 else execute(id) {
                     if (state?.preedit.isNullOrEmpty()) finishAnd(id) { it.commitText(" ", 1) }
                     else changed(id, engine::convert)
@@ -326,7 +408,15 @@ open class FoldIme : InputMethodService() {
             }
             Command.ENTER -> execute(id) {
                 if (!state?.preedit.isNullOrEmpty()) changed(id, ::accept)
-                else finishAnd(id) { if (!sendDefaultEditorAction(true)) sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER) }
+                else {
+                    finishAnd(id) { ic ->
+                        ic.finishComposingText()
+                        setEditorComposing(false)
+                        clearSuggestions()
+                        if (!sendDefaultEditorAction(true)) sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER)
+                    }
+                    if (state != null) state = engine.reset()
+                }
             }
             Command.CURSOR_LEFT, Command.CURSOR_RIGHT -> execute(id) {
                 finishAnd(id) { sendDownUpKeyEvents(if (key.command == Command.CURSOR_LEFT) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT) }
@@ -339,13 +429,9 @@ open class FoldIme : InputMethodService() {
     override fun onUpdateSelection(oldSelStart: Int, oldSelEnd: Int, newSelStart: Int, newSelEnd: Int,
                                    candidatesStart: Int, candidatesEnd: Int) {
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
-        if (editorHasComposition && candidatesStart >= 0 &&
-            (newSelStart !in candidatesStart..candidatesEnd || newSelEnd !in candidatesStart..candidatesEnd)) {
-            connection?.finishComposingText()
-            editorHasComposition = false
-            val id = editorId
-            execute(id) { lastKana = ""; changed(id, engine::reset) }
-        }
+        if (!composition.endedByEditor(oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)) return
+        if (candidatesStart >= 0) connection?.finishComposingText()
+        forgetComposition()
     }
 
     private fun picker() { getSystemService(InputMethodManager::class.java).showInputMethodPicker() }

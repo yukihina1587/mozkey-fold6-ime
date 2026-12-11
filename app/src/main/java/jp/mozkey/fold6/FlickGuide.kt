@@ -14,8 +14,15 @@ import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
 
+/** Grouped latin flick keys show every letter on the key itself, e.g. "abc". */
+internal fun inlineFlicks(panel: Panel, spec: Key, style: FlickLabels) =
+    style == FlickLabels.GROUP && spec.command == Command.LETTER &&
+        (panel == Panel.ROMAJI_FLICK || panel == Panel.LATIN_FLICK) && spec.outputs.all { it.length <= 1 }
+
 /** The positions follow Direction and the same outputs the IME dispatches on release. */
-internal class FlickKeyView(context: Context, private val choices: List<String>) : TextView(context) {
+internal class FlickKeyView(context: Context, private val choices: List<String>, val style: FlickLabels,
+                           private val digit: String?, private val inline: Boolean) : TextView(context) {
+    private val caption = choices.drop(1).filter { it.isNotEmpty() }.joinToString("")
     private val ink = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
     private val guideSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 11f, resources.displayMetrics)
     private val firstCharacters = choices.map { choice ->
@@ -31,7 +38,7 @@ internal class FlickKeyView(context: Context, private val choices: List<String>)
         if (w <= 0 || h <= 0) return
         if (baseTextSize == 0f) baseTextSize = textSize
         val widthAtBaseSize = paint.measureText(text.toString()) * baseTextSize / textSize
-        val size = minOf(baseTextSize, h * .48f, baseTextSize * w * .52f / widthAtBaseSize.coerceAtLeast(1f))
+        val size = minOf(baseTextSize, h * .48f, baseTextSize * w * (if (style == FlickLabels.DIRECTIONS) .52f else .9f) / widthAtBaseSize.coerceAtLeast(1f))
         if (size != textSize) setTextSize(TypedValue.COMPLEX_UNIT_PX, size)
     }
 
@@ -42,6 +49,20 @@ internal class FlickKeyView(context: Context, private val choices: List<String>)
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
+        if (digit != null) {
+            ink.color = currentTextColor
+            ink.isFakeBoldText = false
+            ink.textSize = minOf(guideSize, height * .20f)
+            canvas.drawText(digit, width - context.px(3) - ink.measureText(digit) / 2f, context.px(1) - ink.ascent(), ink)
+        }
+        if (style == FlickLabels.GROUP && !inline && caption.isNotEmpty()) {
+            ink.color = currentTextColor
+            ink.isFakeBoldText = false
+            ink.textSize = minOf(guideSize, height * .20f)
+            val sample = TextUtils.ellipsize(caption, ink, (width - context.px(4)).coerceAtLeast(0).toFloat(), TextUtils.TruncateAt.END)
+            canvas.drawText(sample.toString(), width / 2f, height - context.px(2) - ink.descent(), ink)
+        }
+        if (style != FlickLabels.DIRECTIONS) return
         val centerWidth = paint.measureText(text.toString())
         val cell = ((width - centerWidth) / 2f - context.px(2)).coerceAtLeast(0f)
         val band = ((height - textSize) / 2f).coerceAtLeast(0f)
