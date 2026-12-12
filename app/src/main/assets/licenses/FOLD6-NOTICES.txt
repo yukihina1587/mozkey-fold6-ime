@@ -26,6 +26,11 @@ https://huggingface.co/Miwa-Keita/zenz-v3.2-small-gguf/tree/ef3e66e3665fe6a19598
 https://huggingface.co/ku-nlp/gpt2-small-japanese-char
 https://creativecommons.org/licenses/by-sa/4.0/
 
+絵文字・顔文字の一覧
+絵文字の一覧と分類は、Unicode, Inc. の emoji-test.txt（Emoji 16.0）から、肌の色違いを除いて作成しました。条件は Unicode-LICENSE.txt を参照してください。顔文字の一覧は Mozc の顔文字データ（src/data/emoticon）から作成し、Mozc-LICENSE.txt の条件に従います。変換手順は scripts/generate-expressions.py にあります。
+https://unicode.org/Public/emoji/16.0/emoji-test.txt
+https://github.com/google/mozc/tree/master/src/data/emoticon
+
 ライブラリ
 llama.cpp / ggml は ggml authors による MIT ライセンスのソフトウェアです。原版のトークナイザーパッチを適用して Android 向けに構築しました。llama.cpp-MIT.txt、llamafile-LICENSE.txt、JSON-LICENSE.txt を参照してください。
 https://github.com/ggml-org/llama.cpp/tree/620d2225cc436ab0b001e3200e590e3b286ef9ab

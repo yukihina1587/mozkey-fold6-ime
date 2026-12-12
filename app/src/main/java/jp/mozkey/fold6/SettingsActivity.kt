@@ -267,6 +267,11 @@ class SettingsActivity : Activity(), SharedPreferences.OnSharedPreferenceChangeL
             options.preview = it
         }
         toggle("キーボード切り替えキーを表示", options::globe, "ほかのキーボードアプリに切り替える 🌐 キーです") { options.globe = it }
+        section("絵文字・顔文字")
+        action("マイ顔文字", { "${options.customFaces.size} 個" },
+            "キーボードの「顔文字」→「マイ」に出す顔文字を、貼り付けやテキストファイルから追加します") {
+            myFacesDialog(options, FACES_REQUEST)
+        }
         section("振動と音")
         toggle("キー入力時に振動する", options::haptic) { options.haptic = it }
         choose("キーの振動の強さ", (0..3).toList(), options::strength, { listOf("端末の標準", "弱", "中", "強")[it] },
@@ -422,6 +427,7 @@ class SettingsActivity : Activity(), SharedPreferences.OnSharedPreferenceChangeL
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == IMAGE_REQUEST && resultCode == RESULT_OK) data?.data?.let { ScreenshotColors(this, options).load(it) }
+        if (requestCode == FACES_REQUEST && resultCode == RESULT_OK) data?.data?.let { message(importFaces(it, options)) }
     }
 
     private fun showDiagnostics() {
@@ -472,6 +478,7 @@ class SettingsActivity : Activity(), SharedPreferences.OnSharedPreferenceChangeL
     internal fun dp(value: Int) = (value * resources.displayMetrics.density + .5f).toInt()
     private companion object {
         const val IMAGE_REQUEST = 17
+        const val FACES_REQUEST = 18
         const val PAGE_STATE = "settings_page"
         // Defaults from Options, used to say "標準" next to the matching value.
         const val BOTTOM_CLEARANCE = 12

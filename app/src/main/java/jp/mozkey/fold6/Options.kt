@@ -347,6 +347,14 @@ class Options(context: Context) {
         if (privateMode || !expressionHistory || value.isBlank() || value.any(Char::isISOControl)) return
         prefs.edit().putString("recent_expressions", (listOf(value) + recent).distinct().take(24).joinToString("\n")).apply()
     }
+    /** The user's own kaomoji, shown under 顔文字 → マイ. */
+    val customFaces get() = readList("custom_faces")
+    /** Save [values] after dropping blanks, control characters, overlong lines and duplicates; returns the count kept. */
+    fun saveCustomFaces(values: List<String>): Int {
+        val cleaned = cleanFaces(values)
+        prefs.edit().putString("custom_faces", cleaned.joinToString("\n")).apply()
+        return cleaned.size
+    }
     fun favorite(value: String): Boolean {
         if (value.isBlank() || value.any(Char::isISOControl)) return false
         val current = favorites
@@ -408,6 +416,11 @@ class Options(context: Context) {
         internal val flickDistances = 4..64
         internal const val defaultDistance = 18
         val defaultShortcuts = listOf("_", "@", "-", "/")
+        const val MAX_CUSTOM_FACES = 3000
+        const val MAX_FACE_LENGTH = 64
+        fun cleanFaces(values: List<String>): List<String> = values.map(String::trim)
+            .filter { it.isNotEmpty() && it.length <= MAX_FACE_LENGTH && it.none(Char::isISOControl) }
+            .distinct().take(MAX_CUSTOM_FACES)
         val japanesePanels = listOf(Panel.KANA_FLICK, Panel.ROMAJI_FLICK, Panel.KANA_QWERTY)
         val englishPanels = listOf(Panel.LATIN_FLICK, Panel.ALPHABET)
     }

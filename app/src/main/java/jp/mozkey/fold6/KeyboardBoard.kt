@@ -66,7 +66,7 @@ internal class KeyboardBoard private constructor(
     private val enterKeys = mutableListOf<TextView>()
     private var privateInput = false
     private var paletteOpen = false
-    private var tab = 0
+    private var paletteState = PaletteState()
 
     init {
         orientation = VERTICAL
@@ -89,7 +89,7 @@ internal class KeyboardBoard private constructor(
         privateInput = sensitive
         quickOpen = false
         paletteOpen = false
-        tab = 0
+        paletteState = paletteState.copy(tab = PaletteState.EMOJI_TAB)
         modeSide = 0
         current.clear()
         caps.clear()
@@ -754,7 +754,7 @@ internal class KeyboardBoard private constructor(
     private fun renderPalette(host: FrameLayout, rect: PaneBounds?) {
         val actions = PaletteActions(
             button = { label, fill -> keyButton(label, fill, true) },
-            selectTab = { tab = it; render() },
+            changed = { paletteState = it; render() },
             insert = { item ->
                 listener?.feedback()
                 listener?.expression(item)
@@ -762,10 +762,10 @@ internal class KeyboardBoard private constructor(
             },
             favoriteChanged = { added ->
                 announceForAccessibility(if (added) "お気に入りに登録しました" else "お気に入りから削除しました")
-                if (tab == FAVORITES_TAB) render()
+                if (paletteState.tab == PaletteState.FAVORITES_TAB) render()
             })
         val widthPx = rect?.let { context.px(it.width) } ?: width
-        val column = context.expressionPalette(options, colors, tab, privateInput, widthPx, actions)
+        val column = context.expressionPalette(options, colors, paletteState, privateInput, widthPx, actions)
         host.addView(column, paneParams(rect))
         surfaces += column
     }
@@ -777,6 +777,5 @@ internal class KeyboardBoard private constructor(
         private val CURSOR_PREV = View.generateViewId()
         private val CURSOR_NEXT = View.generateViewId()
         private val FLICK_ACTIONS = List(4) { View.generateViewId() }
-        private const val FAVORITES_TAB = 2
     }
 }

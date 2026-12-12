@@ -28,7 +28,9 @@ def verify(path):
         raise ValueError("The packaged app license differs from LICENSE")
 
     native = ROOT / "build/upstreamAssets"
-    files = {**local_notices, "assets/" + MODEL: native / MODEL,
+    expressions = ROOT / "app/src/main/assets/expressions"
+    palette = {f"assets/expressions/{name}": expressions / name for name in ("emoji.tsv", "kaomoji.tsv")}
+    files = {**local_notices, **palette, "assets/" + MODEL: native / MODEL,
              "assets/mozc/mozc.data": native / "mozc/mozc.data"}
     with ZipFile(path) as apk:
         names = apk.namelist()

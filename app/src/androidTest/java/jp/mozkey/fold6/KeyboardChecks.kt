@@ -41,7 +41,7 @@ object KeyboardChecks {
             override fun getApplicationContext(): Context = this
             override fun getSharedPreferences(name: String, mode: Int) = context.getSharedPreferences(file, mode)
         }
-        try { interactions(test); flickLabelDialog(test); emojiKey(test); handGutter(); wideQwerty(); blockSizes(test); swapPreview(test); candidateGestures(test) } finally { context.deleteSharedPreferences(file) }
+        try { interactions(test); flickLabelDialog(test); emojiKey(test); handGutter(); wideQwerty(); expressions(test); blockSizes(test); swapPreview(test); candidateGestures(test) } finally { context.deleteSharedPreferences(file) }
     }
 
     private fun externalEdits() {
@@ -145,9 +145,13 @@ object KeyboardChecks {
         touch(space, MotionEvent.ACTION_UP, 100f - context.px(24), 15f)
         check(events == listOf("ROMAJI_FLICK/k", "NUMPAD/5", "_")) { events }
         label(board, "☺").performClick()
-        label(board, "😀").performLongClick()
+        // Palette items live in a recycling grid, so act on the grid by position.
+        fun grid() = descendants(board).filterIsInstance<android.widget.GridView>().single()
+        check(grid().adapter.getItem(0) == "😀")
+        grid().onItemLongClickListener.onItemLongClick(grid(), null, 0, 0)
         label(board, "お気に入り").performClick()
-        label(board, "😀").performClick()
+        check(grid().adapter.getItem(0) == "😀")
+        grid().performItemClick(null, 0, 0)
         check(events.last() == "😀" && options.recent.first() == "😀")
         board.begin(null, "改行", true)
         label(board, "☺").performClick()
@@ -725,6 +729,49 @@ object KeyboardChecks {
         descendants(dialog).first { it.contentDescription == Panel.LATIN_FLICK.label + "の表示を設定" }.performClick()
         check(descendants(dialog).filterIsInstance<FlickKeyView>().count() == FlickLabels.entries.size)
         options.setFlickLabels(Panel.KANA_FLICK, FlickLabels.DIRECTIONS)
+    }
+
+    private fun expressions(context: Context) {
+        // The bundled lists hold every Unicode category and Mozc's kaomoji, far beyond the old twenty.
+        val emoji = ExpressionCatalog.emoji(context)
+        check(emoji.size == 9 && emoji.all { it.items.isNotEmpty() } && emoji.sumOf { it.items.size } > 1500)
+        check(emoji.first().items.first() == "😀" && emoji.flatMap { it.items }.none { "🏻" in it })
+        val options = Options(context)
+        options.saveCustomFaces(emptyList())
+        val faces = ExpressionCatalog.faces(context, options.customFaces)
+        check(faces.first().label == "定番" && faces.last().key == ExpressionCatalog.MY_FACES)
+        check(faces.dropLast(1).sumOf { it.items.size } > 400)
+        // Pasted text keeps one clean face per line.
+        val long = "x".repeat(Options.MAX_FACE_LENGTH + 1)
+        check(Options.cleanFaces(listOf(" (^_^) ", "", "(^_^)", "a\u0007b", long, "(T_T)")) == listOf("(^_^)", "(T_T)"))
+        check(options.saveCustomFaces(listOf("(｀・ω・´)ゞ", "(｀・ω・´)ゞ")) == 1 && options.customFaces == listOf("(｀・ω・´)ゞ"))
+        check(ExpressionCatalog.faces(context, options.customFaces).last().items == listOf("(｀・ω・´)ゞ"))
+
+        // Emoji fill small borderless cells: a 360 dp wide palette shows nine per row.
+        var state = PaletteState()
+        var inserted: String? = null
+        fun palette() = context.expressionPalette(options, options.palette(), state, false, context.px(360),
+            PaletteActions({ label, _ -> TextView(context).apply { text = label } }, { state = it }, { inserted = it }, {}))
+        val emojiPalette = palette()
+        lay(emojiPalette, context.px(360), context.px(300))
+        val emojiGrid = descendants(emojiPalette).filterIsInstance<android.widget.GridView>().single()
+        check(emojiGrid.numColumns == 9 && emojiGrid.adapter.count == emoji.first().items.size) { emojiGrid.numColumns }
+        // Cells are bare text with only a touch ripple, no key outline.
+        val cell = emojiGrid.getChildAt(0) as TextView
+        check(cell.text == "😀" && cell.background is android.graphics.drawable.RippleDrawable &&
+            (cell.background as android.graphics.drawable.RippleDrawable).numberOfLayers == 1)
+        emojiGrid.performItemClick(null, 0, 0)
+        check(inserted == "😀")
+        label(palette(), "🐶").performClick()
+        check(state.emojiGroup == 2)
+        check(descendants(palette()).filterIsInstance<android.widget.GridView>().single().adapter.getItem(0) ==
+            emoji[2].items.first())
+        // The kaomoji tab remembers its own category, and an empty マイ explains where to add faces.
+        options.saveCustomFaces(emptyList())
+        state = state.copy(tab = PaletteState.FACE_TAB)
+        label(palette(), "マイ").performClick()
+        check(state.faceGroup == faces.lastIndex && state.emojiGroup == 2)
+        check(descendants(palette()).filterIsInstance<TextView>().any { "マイ顔文字" in it.text })
     }
 
     private fun wideQwerty() {
