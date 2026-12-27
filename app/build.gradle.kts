@@ -11,8 +11,8 @@ android {
         applicationId = "org.mozkey.inputmethod.fold6"
         minSdk = 30
         targetSdk = 37
-        versionCode = 29
-        versionName = "0.1.0-beta.12-local"
+        versionCode = 30
+        versionName = "0.1.0-beta.7"
         ndk.abiFilters += setOf("arm64-v8a", "x86_64")
         testInstrumentationRunner = "jp.mozkey.fold6.DeviceChecks"
     }

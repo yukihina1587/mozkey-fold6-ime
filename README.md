@@ -2,7 +2,7 @@
 
 通常のGalaxyスマートフォンとGalaxy Z Foldで使える、日本語フリック・英字・数字対応のAndroidキーボードです。通常画面では1面で入力し、広い画面では左にかな、右にテンキーなどを置けます。日本語変換と Zenz の文脈補正は端末内で動きます。
 
-**[ベータ6のAPKをダウンロード](https://github.com/yukihina1587/mozkey-fold6-ime/releases/download/fold6-v0.1.0-beta.6/mozkey-custom-0.1.0-beta.6.apk)** · [更新履歴と SHA-256](https://github.com/yukihina1587/mozkey-fold6-ime/releases)
+**[ベータ7のAPKをダウンロード](https://github.com/yukihina1587/mozkey-fold6-ime/releases/download/fold6-v0.1.0-beta.7/mozkey-custom-0.1.0-beta.7.apk)** · [更新履歴と SHA-256](https://github.com/yukihina1587/mozkey-fold6-ime/releases)
 
 ## インストール・更新
 
@@ -12,7 +12,7 @@
 
 GitHub Releases で無料配布しています。Obtainium で更新を確認する場合は、この新しいリポジトリの URL を登録し、プレリリースを対象に含めてください。旧配布先からの追跡先変更は手動です。対象は Android 11 以降で、配布 APK には 64ビット端末用の arm64 とエミュレーター用の x86_64 が入っています。
 
-## ベータ6（0.1.0-beta.6）
+## ベータ7（0.1.0-beta.7）
 
 画面の使い分けは、表示できる領域の短辺で決まります。初期値は 540 dp で、それ未満では「閉じたとき（カバー画面）」、以上では「開いたとき（メイン画面）」の設定を使います（設定名「メイン画面と判定する幅」）。普通のスマートフォンと Fold の外側画面は同じ「閉じたとき（カバー画面）」で設定できます。「メイン画面用の配置を使う」をオフにすると、画面の広さにかかわらずカバー画面の設定を使います。
 
