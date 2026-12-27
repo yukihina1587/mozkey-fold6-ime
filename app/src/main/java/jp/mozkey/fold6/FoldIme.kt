@@ -130,12 +130,7 @@ open class FoldIme : InputMethodService() {
         passwordField = password
         isPrivate = options.privateMode || password ||
             attribute.imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING != 0
-        forcedPanel = when {
-            kind in listOf(InputType.TYPE_CLASS_NUMBER, InputType.TYPE_CLASS_PHONE, InputType.TYPE_CLASS_DATETIME) -> Panel.NUMPAD
-            password || (kind == InputType.TYPE_CLASS_TEXT && variety in listOf(InputType.TYPE_TEXT_VARIATION_URI,
-                InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS, InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS)) -> Panel.ALPHABET
-            else -> null
-        }
+        forcedPanel = fieldPanel(type, password, options.coverEnglish)
         enterLabel = if (attribute.imeOptions and EditorInfo.IME_FLAG_NO_ENTER_ACTION != 0) "改行"
         else when (attribute.imeOptions and EditorInfo.IME_MASK_ACTION) {
             EditorInfo.IME_ACTION_SEARCH -> "検索"
@@ -446,5 +441,21 @@ open class FoldIme : InputMethodService() {
             val amplitude = listOf(0, 50, 125, 230)[options.strength]
             vibrator?.vibrate(VibrationEffect.createOneShot(15L, amplitude))
         }
+    }
+}
+
+/**
+ * The layout a field asks for: digits for number fields, and the user's chosen English layout
+ * (flick or QWERTY) for passwords, URLs and email addresses. Other fields use the normal start layout.
+ */
+internal fun fieldPanel(type: Int, password: Boolean, english: Panel): Panel? {
+    val kind = type and InputType.TYPE_MASK_CLASS
+    val variety = type and InputType.TYPE_MASK_VARIATION
+    val addresses = listOf(InputType.TYPE_TEXT_VARIATION_URI,
+        InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS, InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS)
+    return when {
+        kind in listOf(InputType.TYPE_CLASS_NUMBER, InputType.TYPE_CLASS_PHONE, InputType.TYPE_CLASS_DATETIME) -> Panel.NUMPAD
+        password || (kind == InputType.TYPE_CLASS_TEXT && variety in addresses) -> english
+        else -> null
     }
 }

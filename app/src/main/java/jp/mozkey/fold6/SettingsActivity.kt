@@ -174,7 +174,10 @@ class SettingsActivity : Activity(), SharedPreferences.OnSharedPreferenceChangeL
     }
 
     private fun refresh() = rows.refresh()
-    override fun onSharedPreferenceChanged(prefs: SharedPreferences?, key: String?) = refresh()
+    override fun onSharedPreferenceChanged(prefs: SharedPreferences?, key: String?) {
+        // The keyboard records the panel it shows on every switch; nothing on these pages displays it.
+        if (key != Options.LAST_PANEL) refresh()
+    }
 
     private fun section(title: String) = rows.section(title)
 
@@ -223,11 +226,13 @@ class SettingsActivity : Activity(), SharedPreferences.OnSharedPreferenceChangeL
             split) { PlacementDialog(this, options).show() }
         choose("分割中のアプリ画面の表示", EditorLayout.entries, options::editorLayout, EditorLayout::label,
             "入力欄がキーボードに隠れないようにするか、すき間にアプリを表示するかを選びます", split) { options.editorLayout = it }
-        toggle("左右に別々の配列を表示", options::independent, "例：左にかなフリック、右にテンキー", split) {
+        val separate = Requirement({ options.split && options.dock == Dock.SPLIT },
+            "「メイン画面用の配置を使う」をオンにし、「キーボードの位置」を「分割」にすると使えます")
+        toggle("左右に別々の配列を表示", options::independent, "例：左にかなフリック、右にテンキー", separate) {
             options.independent = it
         }
-        val independent = Requirement({ options.split && options.independent },
-            "「メイン画面用の配置を使う」と「左右に別々の配列を表示」をオンにすると使えます")
+        val independent = Requirement({ options.split && options.dock == Dock.SPLIT && options.independent },
+            "「メイン画面用の配置を使う」と「左右に別々の配列を表示」をオンにし、「キーボードの位置」を「分割」にすると使えます")
         val panels = Panel.entries.filter { it != Panel.SYMBOL_2 }
         choose("左の配列", panels, options::left, Panel::label, requires = independent) { options.left = it }
         choose("右の配列", panels, options::right, Panel::label, requires = independent) { options.right = it }
@@ -253,8 +258,11 @@ class SettingsActivity : Activity(), SharedPreferences.OnSharedPreferenceChangeL
             { SettingsRows.marked(it, LONG_PRESS, SettingsRows.seconds(it)) }, "キーを押し続けてから長押しになるまでの時間です",
             summary = { SettingsRows.level(it, LONG_PRESS, SettingsRows.seconds(it), "短め", "長め") }) { options.longPress = it }
         action("配列ごとのフリック割り当て", { "文字・数字・記号キーの上下左右を設定" }) {
+            // English flick shares its assignments with romaji flick, so it is listed once.
+            val panels = Panel.entries - Panel.LATIN_FLICK
+            val names = panels.map { if (it == Panel.ROMAJI_FLICK) "ローマ字フリック・英字フリック（共通）" else it.label }
             AlertDialog.Builder(this).setTitle("フリックを編集する配列")
-                .setItems(Panel.entries.map { it.label }.toTypedArray()) { _, i -> chooseFlickKey(Panel.entries[i]) }
+                .setItems(names.toTypedArray()) { _, i -> chooseFlickKey(panels[i]) }
                 .setNegativeButton("閉じる", null).show()
         }
         action("空白キーのフリック割り当て", { options.shortcuts.joinToString("　") { it.ifEmpty { "―" } } }) {
@@ -352,7 +360,8 @@ class SettingsActivity : Activity(), SharedPreferences.OnSharedPreferenceChangeL
                 }
             }
         }
-        AlertDialog.Builder(this).setTitle(panel.label).setView(list)
+        val title = if (panel == Panel.ROMAJI_FLICK) "ローマ字フリック・英字フリック（共通）" else panel.label
+        AlertDialog.Builder(this).setTitle(title).setView(list)
             .setNegativeButton("閉じる", null).show()
     }
 

@@ -131,7 +131,8 @@ object SettingsChecks {
     private fun layoutAssignments(context: Context, options: Options) {
         fun letter(panel: Panel, label: String, shifted: Boolean = false) =
             KeyboardLayout.characters(panel, shifted).flatten().first { it.command == Command.LETTER && it.label == label }
-        val keys = Panel.entries.associateWith { panel ->
+        // English flick shares romaji flick's assignments, so it is checked separately below.
+        val keys = (Panel.entries - Panel.LATIN_FLICK).associateWith { panel ->
             KeyboardLayout.characters(panel, false).flatten().first { it.command == Command.LETTER }
         }
         for ((panel, key) in keys) {
@@ -146,6 +147,26 @@ object SettingsChecks {
             options.setKeyFlicks(panel, key, key.flicks())
             check(restored.assignedKey(panel, key) == key)
         }
+
+        // A change made for either look-alike English flick panel shows on both.
+        val at = letter(Panel.LATIN_FLICK, "@")
+        options.setKeyFlicks(Panel.LATIN_FLICK, at, listOf("1", "2", "3", "4"))
+        check(restored.assignedKey(Panel.ROMAJI_FLICK, at).flicks() == listOf("1", "2", "3", "4"))
+        options.setKeyFlicks(Panel.ROMAJI_FLICK, at, at.flicks())
+        check(restored.assignedKey(Panel.LATIN_FLICK, at) == at)
+        // Assignments saved for English flick alone move over once; romaji's own win a clash.
+        options.prefs.edit().putString("flick_LATIN_FLICK_a", "x\ny\nz\nw").putString("flick_LATIN_FLICK_d", "l\nl\nl\nl")
+            .putString("flick_ROMAJI_FLICK_d", "r\nr\nr\nr").remove("latin_flicks_shared_with_romaji").commit()
+        val moved = Options(context)
+        check(moved.assignedKey(Panel.LATIN_FLICK, letter(Panel.LATIN_FLICK, "a")).flicks() == listOf("x", "y", "z", "w"))
+        check(moved.assignedKey(Panel.LATIN_FLICK, letter(Panel.LATIN_FLICK, "d")).flicks() == listOf("r", "r", "r", "r"))
+        check(moved.prefs.all.keys.none { it.startsWith("flick_LATIN_FLICK_") })
+        for (label in listOf("a", "d")) {
+            options.setKeyFlicks(Panel.ROMAJI_FLICK, letter(Panel.ROMAJI_FLICK, label), letter(Panel.ROMAJI_FLICK, label).flicks())
+        }
+        // The layout editor opens on the panel the keyboard showed last.
+        options.lastPanel = Panel.LATIN_FLICK
+        check(Options(context).lastPanel == Panel.LATIN_FLICK)
 
         val digit = letter(Panel.NUMPAD, "2")
         options.setKeyFlicks(Panel.NUMPAD, digit, listOf("指", "", "定", ""))

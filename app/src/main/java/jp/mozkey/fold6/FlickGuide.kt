@@ -19,6 +19,26 @@ internal fun inlineFlicks(panel: Panel, spec: Key, style: FlickLabels) =
     style == FlickLabels.GROUP && spec.command == Command.LETTER &&
         (panel == Panel.ROMAJI_FLICK || panel == Panel.LATIN_FLICK) && spec.outputs.all { it.length <= 1 }
 
+/**
+ * The あA key with the current mode picked out: Japanese input highlights あ, English input highlights A.
+ * Romaji flick and English flick look alike, so this is how the user tells them apart.
+ */
+internal fun languageLabel(japanese: Boolean, accent: Int): CharSequence =
+    android.text.SpannableString("あA").apply {
+        val current = if (japanese) 0 else 1
+        val other = 1 - current
+        setSpan(android.text.style.ForegroundColorSpan(accent), current, current + 1, SPAN_FLAGS)
+        setSpan(android.text.style.StyleSpan(android.graphics.Typeface.BOLD), current, current + 1, SPAN_FLAGS)
+        setSpan(android.text.style.RelativeSizeSpan(INACTIVE_SCALE), other, other + 1, SPAN_FLAGS)
+    }
+private const val SPAN_FLAGS = android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+private const val INACTIVE_SCALE = 0.8f
+
+/** The text of an inline key, e.g. "abc": every output except a keypad digit on the down flick. */
+internal fun inlineLabel(outputs: List<String>): String = outputs.filterIndexed { index, value ->
+    !(index == Direction.DOWN.ordinal && value.isNotEmpty() && value.all(Char::isDigit))
+}.joinToString("")
+
 /** The positions follow Direction and the same outputs the IME dispatches on release. */
 internal class FlickKeyView(context: Context, private val choices: List<String>, val style: FlickLabels,
                            private val digit: String?, private val inline: Boolean) : TextView(context) {

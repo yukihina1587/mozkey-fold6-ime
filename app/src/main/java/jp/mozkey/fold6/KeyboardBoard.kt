@@ -130,6 +130,7 @@ internal class KeyboardBoard private constructor(
         val independent = twoPanes && options.independent
         val slot = if (independent) modeSide else if (inner && oneHand) ONE_HAND else -1
         val modePanel = panelAt(slot)
+        if (editor == null && options.lastPanel != modePanel) options.lastPanel = modePanel
         val controls = editor?.layout ?: options.controlOverride(modePanel) ?: options.controls
         val customControls = controls.position != ControlPosition.STANDARD
         strip.showingPalette(paletteOpen)
@@ -356,7 +357,9 @@ internal class KeyboardBoard private constructor(
         if (paletteOpen) { renderPalette(host, if (splitHeader) positioned?.right else singleRect); return }
         val paneCount = if (twoPanes) 2 else 1
         // A QWERTY half keeps its whole width for letters: its controls go in rows, the shared columns to the other half.
-        val wideSides = KeyboardLayout.wideQwertySides(independent && twoPanes, (0 until paneCount).map(::panelAt))
+        // When the keys are freely placed, both halves show their own side of that layout instead.
+        val wideSides = KeyboardLayout.wideQwertySides(independent && twoPanes && individual == null,
+            (0 until paneCount).map(::panelAt))
         val railSides = (0 until paneCount) - wideSides
         for (side in 0 until paneCount) {
             val paneSlot = if (independent) side else slot
@@ -378,7 +381,7 @@ internal class KeyboardBoard private constructor(
             }
             val body = LinearLayout(context)
             pane.addView(body, LayoutParams(-1, 0, 4f))
-            if (customControls && !wide) {
+            if (customControls) {
                 val row = LinearLayout(context)
                 val index = if (controls.position == ControlPosition.TOP) 0 else 1
                 pane.addView(row, index, LayoutParams(-1, 0, 1f))
@@ -392,7 +395,7 @@ internal class KeyboardBoard private constructor(
             }, LayoutParams(railWidth, -1))
 
             val keys = when {
-                wide -> KeyboardLayout.wideRows(panel, paneSlot in caps, enter, space, configure = options::assignedKey)
+                wide -> KeyboardLayout.wideRows(panel, paneSlot in caps, enter, space, controls, options::assignedKey)
                 outerRails -> KeyboardLayout.characters(panel, paneSlot in caps, options::assignedKey)
                 else -> KeyboardLayout.wideRows(panel, paneSlot in caps, enter, space, controls, options::assignedKey)
             }
@@ -496,7 +499,7 @@ internal class KeyboardBoard private constructor(
         val style = options.flickLabels(panel)
         val digit = if (options.holdDigits) KeyboardLayout.holdDigit(panel, spec) else null
         val inline = inlineFlicks(panel, spec, style)
-        val label = if (inline) values.joinToString("") else spec.label
+        val label = if (inline) inlineLabel(values) else spec.label
         val button = keyButton(label, fill, options.borders, values, style, digit, inline)
         // Letters keep their size in narrow keys; only longer labels shrink to fit a dense row.
         val singleLetter = spec.command == Command.LETTER && label.length == 1
@@ -515,6 +518,7 @@ internal class KeyboardBoard private constructor(
             enterKeys += button
             if (composing) button.text = "確定"
         }
+        markLanguage(button, spec)
         if (editor == null) installTouch(button, spec, slot, panel, values, digit)
         else editor.bind(button, ControlKey.from(spec.command), colors)
         return button
@@ -522,8 +526,17 @@ internal class KeyboardBoard private constructor(
 
     private fun toolbarKey(spec: Key, slot: Int, panel: Panel): TextView = keyButton(spec.label, colors.background, false).apply {
         textSize = 17f
+        markLanguage(this, spec)
         if (editor == null) installTouch(this, spec, slot, panel, emptyList())
         else editor.bind(this, ControlKey.from(spec.command), colors)
+    }
+
+    /** The あA key shows which of Japanese and English is being typed now. */
+    private fun markLanguage(button: TextView, spec: Key) {
+        if (spec.command != Command.ENGLISH && spec.command != Command.JAPANESE) return
+        val japanese = spec.command == Command.ENGLISH
+        button.text = languageLabel(japanese, colors.accent)
+        button.stateDescription = if (japanese) "日本語入力中" else "英字入力中"
     }
 
     private fun keyButton(label: String, fill: Int, rounded: Boolean, values: List<String> = emptyList(),
@@ -561,6 +574,13 @@ internal class KeyboardBoard private constructor(
         lastShiftSlot = null
     }
 
+    // あA opens the chosen English layout on a single keyboard; a split pane keeps its own shape.
+    private fun englishPanel(slot: Int, panel: Panel): Panel = when {
+        slot < 0 -> options.coverEnglish
+        KeyboardLayout.twelveKeys(panel) -> Panel.LATIN_FLICK
+        else -> Panel.ALPHABET
+    }
+
     private fun toggleShift(slot: Int) {
         val now = SystemClock.uptimeMillis()
         val lockWindow = maxOf(ViewConfiguration.getDoubleTapTimeout().toLong(), SHIFT_LOCK_WINDOW_MS)
@@ -591,8 +611,7 @@ internal class KeyboardBoard private constructor(
             }
             Command.NUMBER -> { current[slot] = Panel.NUMPAD; clearShift(slot); render() }
             Command.ENGLISH -> {
-                current[slot] = if (slot < 0 && forced == null) options.coverEnglish
-                    else if (KeyboardLayout.twelveKeys(panel)) Panel.LATIN_FLICK else Panel.ALPHABET
+                current[slot] = englishPanel(slot, panel)
                 clearShift(slot)
                 render()
             }

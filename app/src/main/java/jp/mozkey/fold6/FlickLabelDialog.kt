@@ -82,7 +82,7 @@ internal class FlickLabelDialog(private val context: Context, private val option
     private fun preview(spec: Key, style: FlickLabels, colors: KeyColors): View {
         val inline = inlineFlicks(panel, spec, style)
         val key = FlickKeyView(context, spec.outputs, style, null, inline).apply {
-            text = if (inline) spec.outputs.joinToString("") else spec.label
+            text = if (inline) inlineLabel(spec.outputs) else spec.label
             textSize = KEY_TEXT_SP
             gravity = Gravity.CENTER
             includeFontPadding = false

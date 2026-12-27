@@ -36,9 +36,21 @@ internal object KeyboardLayout {
         listOf("たちつてと", "なにぬねの", "はひふへほ"),
         listOf("まみむめも", "や「ゆ」よ", "らりるれろ"),
     )
+    /**
+     * English flick keys as (center, left, up, right) plus the down flick. Down always gives the key's digit,
+     * as on a phone keypad, and no symbol appears on two keys.
+     */
     private val latinGroups = listOf(
-        listOf("@-_/@", "abc", "def"), listOf("ghi", "jkl", "mno"), listOf("pqrs", "tuv", "wxyz"),
+        listOf("@#/_" to "1", "abc" to "2", "def" to "3"),
+        listOf("ghi" to "4", "jkl" to "5", "mno" to "6"),
+        listOf("pqrs" to "7", "tuv" to "8", "wxyz" to "9"),
+        listOf("'\"()" to "0", ".,?!" to "-"),
     )
+    private const val LATIN_SIDE_SLOTS = 4
+    private fun latinKey(symbols: String, down: String, shifted: Boolean): Key {
+        val key = group(if (shifted) symbols.uppercase() else symbols)
+        return key.copy(outputs = key.outputs + List(LATIN_SIDE_SLOTS - key.outputs.size) { "" } + down)
+    }
 
     // In each group the symbols follow left, up, right, down, just like custom flicks.
     val numberFlicks = mapOf(
@@ -83,12 +95,10 @@ internal object KeyboardLayout {
     private fun defaultCharacters(panel: Panel, shifted: Boolean): List<List<Key>> = when (panel) {
         Panel.KANA_FLICK -> kanaGroups.map { it.map(::group) } + listOf(listOf(
             action("小゛゜", Command.MODIFY), group("わをんー〜"), group("、。？！…")))
-        Panel.ROMAJI_FLICK, Panel.LATIN_FLICK -> latinGroups.map { row ->
-            row.map { symbols ->
-                val text = if (shifted) symbols.uppercase() else symbols
-                group(text)
-            }
-        } + listOf(listOf(shift, group("'!?.,"), group("-_/:;")))
+        Panel.ROMAJI_FLICK, Panel.LATIN_FLICK -> latinGroups.mapIndexed { index, row ->
+            val keys = row.map { (symbols, down) -> latinKey(symbols, down, shifted) }
+            if (index == latinGroups.lastIndex) listOf(shift) + keys else keys
+        }
         Panel.NUMPAD -> listOf("123", "456", "789", "-0.").map(::letters)
         Panel.ALPHABET, Panel.KANA_QWERTY -> QwertyFlicks.rows.mapIndexed { index, row ->
             val keys = row.map { letter ->

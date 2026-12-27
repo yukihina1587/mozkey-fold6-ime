@@ -276,7 +276,29 @@ class Options(context: Context) {
         }.apply()
     }
 
-    private fun assignmentKey(panel: Panel, key: Key) = "flick_${panel.name}_${key.label.lowercase()}"
+    /** Romaji and English flick keys look the same, so they share one set of flick assignments. */
+    private fun flickPanel(panel: Panel) = if (panel == Panel.LATIN_FLICK) Panel.ROMAJI_FLICK else panel
+    private fun assignmentKey(panel: Panel, key: Key) = "flick_${flickPanel(panel).name}_${key.label.lowercase()}"
+
+    /** Move English flick assignments saved before they were shared; ones made for romaji win a clash. */
+    private fun shareLatinFlicks() {
+        if (prefs.getBoolean(SHARED_LATIN_FLICKS, false)) return
+        val edit = prefs.edit()
+        val romaji = "flick_${Panel.ROMAJI_FLICK.name}_"
+        for ((name, value) in prefs.all) {
+            val latin = "flick_${Panel.LATIN_FLICK.name}_"
+            if (!name.startsWith(latin) || value !is String) continue
+            val target = romaji + name.removePrefix(latin)
+            if (!prefs.contains(target)) edit.putString(target, value)
+            edit.remove(name)
+        }
+        edit.putBoolean(SHARED_LATIN_FLICKS, true).apply()
+    }
+
+    /** The panel last shown on the keyboard, so the layout editor opens on what the user just saw. */
+    var lastPanel: Panel?
+        get() = Panel.entries.firstOrNull { it.name == prefs.getString(LAST_PANEL, null) }
+        set(value) { prefs.edit().putString(LAST_PANEL, value?.name).apply() }
 
     private fun legacyQwertyKey(panel: Panel, key: Key) =
         KeyboardLayout.qwerty(panel) && key.label.length == 1 && key.label[0].lowercaseChar() in 'a'..'z'
@@ -409,10 +431,15 @@ class Options(context: Context) {
         }
     }
 
-    init { scopeSharedControls() }
+    init {
+        scopeSharedControls()
+        shareLatinFlicks()
+    }
 
     companion object {
         private const val SCOPED_CONTROLS = "controls_scoped_per_panel"
+        const val LAST_PANEL = "last_shown_panel"
+        private const val SHARED_LATIN_FLICKS = "latin_flicks_shared_with_romaji"
         internal val flickDistances = 4..64
         internal const val defaultDistance = 18
         val defaultShortcuts = listOf("_", "@", "-", "/")

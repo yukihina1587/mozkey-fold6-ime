@@ -11,7 +11,8 @@ import android.widget.TextView
 
 internal class ControlLayoutDialog(private val activity: Activity, private val options: Options) {
     // Edits apply to the layout being looked at; the shared layout is an explicit, last choice.
-    private var scope: Panel? = options.startPanel
+    // Open on the layout the keyboard showed last, so changes land where the user expects them.
+    private var scope: Panel? = options.lastPanel ?: options.startPanel
     private var editingPreset = false
     private val changes = mutableMapOf<Panel?, ControlLayout?>()
     private val common get() = changes[null] ?: options.controls

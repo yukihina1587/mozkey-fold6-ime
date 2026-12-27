@@ -41,7 +41,7 @@ object KeyboardChecks {
             override fun getApplicationContext(): Context = this
             override fun getSharedPreferences(name: String, mode: Int) = context.getSharedPreferences(file, mode)
         }
-        try { interactions(test); flickLabelDialog(test); emojiKey(test); handGutter(); wideQwerty(); expressions(test); blockSizes(test); swapPreview(test); candidateGestures(test) } finally { context.deleteSharedPreferences(file) }
+        try { interactions(test); flickLabelDialog(test); emojiKey(test); handGutter(); wideQwerty(); latinFlicks(); expressions(test); blockSizes(test); swapPreview(test); candidateGestures(test) } finally { context.deleteSharedPreferences(file) }
     }
 
     private fun externalEdits() {
@@ -88,7 +88,7 @@ object KeyboardChecks {
         if (view is ViewGroup) for (i in 0 until view.childCount) yieldAll(descendants(view.getChildAt(i)))
     }
     private fun label(view: View, value: String) = descendants(view).filterIsInstance<TextView>()
-        .first { it.text == value }
+        .first { it.text.toString() == value }
     private fun lay(view: View, width: Int, height: Int) {
         view.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
             View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY))
@@ -120,7 +120,7 @@ object KeyboardChecks {
             lay(board, context.px(dp), context.px(300))
         }
         width(640)
-        fun labels(value: String) = descendants(board).filterIsInstance<TextView>().filter { it.text == value }.toList()
+        fun labels(value: String) = descendants(board).filterIsInstance<TextView>().filter { it.text.toString() == value }.toList()
         fun bounds(view: View): android.graphics.Rect {
             val r = android.graphics.Rect(0, 0, view.width, view.height)
             board.offsetDescendantRectToMyCoords(view, r)
@@ -306,6 +306,25 @@ object KeyboardChecks {
         label(board, "あA").performClick()
         label(board, "a").performClick()
         check(events.last() == "ALPHABET/a")
+        // Password, URL and email fields open in the chosen English layout and return to it after a trip to Japanese.
+        val passwordType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+        val urlType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
+        check(fieldPanel(android.text.InputType.TYPE_CLASS_NUMBER, false, Panel.ALPHABET) == Panel.NUMPAD)
+        check(fieldPanel(android.text.InputType.TYPE_CLASS_TEXT, false, Panel.ALPHABET) == null)
+        options.coverJapanese = Panel.KANA_FLICK
+        for ((english, letter) in listOf(Panel.ALPHABET to "q", Panel.LATIN_FLICK to "@")) {
+            options.coverEnglish = english
+            check(fieldPanel(urlType, false, english) == english)
+            board.begin(fieldPanel(passwordType, true, options.coverEnglish), "完了", true)
+            lay(board, context.px(360), context.px(300))
+            label(board, letter).performClick()
+            check(events.last() == "${english.name}/$letter") { events.last() }
+            label(board, "あA").performClick()
+            check(labels("あ").isNotEmpty() && labels(letter).isEmpty())
+            label(board, "あA").performClick()
+            label(board, letter).performClick()
+            check(events.last() == "${english.name}/$letter") { events.last() }
+        }
         options.coverEnglish = Panel.LATIN_FLICK
         width(360)
         label(board, "a").performClick()
@@ -464,6 +483,37 @@ object KeyboardChecks {
         check(events.last() == "NUMPAD/_${Panel.NUMPAD.ordinal}")
         flick("あ", -drag, 0f)
         check(events.last() == "KANA_FLICK/_${Panel.KANA_FLICK.ordinal}")
+
+        // Freely placed keys show on both halves even when one half is QWERTY.
+        options.independent = true
+        options.left = Panel.KANA_FLICK
+        options.right = Panel.ALPHABET
+        options.controls = ControlLayout.fourRowSides()
+        width(700)
+        check(labels("q").size == 1 && labels("記号").size == 1 && labels("123").size == 1)
+        check(labels("あA").size == 1 && labels("←").size == 1 && labels("→").size == 1)
+        check(labels("⌫").size == 1 && labels("空白").size == 1 && labels("改行").size == 1)
+        check(bounds(labels("記号").single()).right <= context.px(350))
+        check(bounds(labels("→").single()).left >= context.px(350))
+        // A QWERTY left half still shows its letters beside a flick panel, with standard and free controls.
+        for (layout in listOf(ControlLayout(), ControlLayout.fourRowSides())) {
+            options.left = Panel.ALPHABET
+            options.right = Panel.KANA_FLICK
+            options.controls = layout
+            width(700)
+            check(labels("q").size == 1 && labels("p").size == 1 && labels("あ").isNotEmpty())
+            check(bounds(labels("q").single()).left < context.px(350))
+        }
+        // Top and bottom rows also reach the QWERTY half, without duplicating the keys from its bottom row.
+        options.controls = ControlLayout(ControlPosition.TOP, listOf(ControlSlot(ControlKey.ENTER, 200),
+            ControlSlot(ControlKey.LEFT), ControlSlot(ControlKey.LANGUAGE), ControlSlot(ControlKey.RIGHT)))
+        width(700)
+        check(labels("→").size == 1 && bounds(labels("→").single()).left >= context.px(350))
+        for (name in listOf("あA", "←", "改行")) {
+            check(labels(name).size == 1) { "Duplicate or missing $name next to QWERTY" }
+        }
+        options.left = Panel.KANA_FLICK
+        options.right = Panel.NUMPAD
 
         options.coverMode = CoverMode.JAPANESE
         options.controls = ControlLayout()
@@ -772,6 +822,27 @@ object KeyboardChecks {
         label(palette(), "マイ").performClick()
         check(state.faceGroup == faces.lastIndex && state.emojiGroup == 2)
         check(descendants(palette()).filterIsInstance<TextView>().any { "マイ顔文字" in it.text })
+    }
+
+    private fun latinFlicks() {
+        for (panel in listOf(Panel.LATIN_FLICK, Panel.ROMAJI_FLICK)) for (shifted in listOf(false, true)) {
+            val keys = KeyboardLayout.characters(panel, shifted).flatten().filter { it.command == Command.LETTER }
+            // No character can be typed from two different keys or directions.
+            val outputs = keys.flatMap { it.outputs }.filter(String::isNotEmpty)
+            check(outputs.size == outputs.distinct().size) { outputs.groupBy { it }.filterValues { it.size > 1 }.keys }
+            // Flicking down gives the keypad digit: 1 to 9 on the letter keys, 0 on the quote key.
+            val digits = keys.map { it.value(Direction.DOWN) }.filter { it.all(Char::isDigit) && it.isNotEmpty() }
+            check(digits == listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "0")) { digits }
+            check(keys.all { KeyboardLayout.holdDigit(panel, it) in listOf(null, it.value(Direction.DOWN)) })
+        }
+        val abc = KeyboardLayout.characters(Panel.LATIN_FLICK, false)[0][1]
+        check(inlineLabel(abc.outputs) == "abc" && abc.value(Direction.RIGHT).isEmpty())
+        check(inlineLabel(KeyboardLayout.characters(Panel.LATIN_FLICK, false)[3].last().outputs) == ".,?!-")
+        // The あA key picks out the current mode, so look-alike romaji and English flick can be told apart.
+        fun accented(japanese: Boolean, index: Int) = (languageLabel(japanese, android.graphics.Color.RED) as android.text.Spanned)
+            .getSpans(index, index + 1, android.text.style.ForegroundColorSpan::class.java).isNotEmpty()
+        check(accented(true, 0) && !accented(true, 1) && accented(false, 1) && !accented(false, 0))
+        check(languageLabel(true, 0).toString() == "あA")
     }
 
     private fun wideQwerty() {
